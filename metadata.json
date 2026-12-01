@@ -1,0 +1,6 @@
+{
+  "name": "Starter Race · RAG Knowledge & Research",
+  "description": "Evidence-first startup teardown, automated RAG knowledge tree reconstruction, signal collection, and unified research database built on the Starter Race baseline.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

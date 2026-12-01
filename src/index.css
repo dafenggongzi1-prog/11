@@ -1,0 +1,602 @@
+@import "tailwindcss";
+
+:root {
+  /* Commercial Institutional Research Tokens — Crisp Swiss-Finance Palette & Typography */
+  --paper: #ffffff;
+  --paper-2: #f6f7f9;
+  --paper-3: #eceef2;
+  --ink: #0b0d12;
+  --ink-2: #2d3340;
+  --ink-3: #5a6270;
+  --ink-disabled: #8f96a3;
+  --masthead: #e3120b;
+  --accent: #e3120b;
+  --accent-deep: #b80e08;
+  --accent-wash: #fdeceb;
+  --navy: #0f172a;
+  --evidence: #0f6e6a;
+  --evidence-wash: #ebf5f4;
+  --gold: #8a6d1d;
+  --gold-bg: #fdf6dd;
+  --green: #0c6b3a;
+  --blue: #175e9e;
+  --purple: #6b3fa0;
+  --warn: #b45f06;
+  --warn-wash: #fdf4ea;
+  --line: #dce0e6;
+  --line-strong: #0b0d12;
+  --rule: #dce0e6;
+  --rule-strong: #0b0d12;
+  --chip-bg: #f1f3f6;
+
+  /* 2+1 Commercial Sharp Font System: Manrope Display + Public Sans / Noto Sans SC Body + JetBrains Mono Data */
+  --font-display: "Manrope", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+  --font-sans: "Public Sans", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--ink);
+    background-color: var(--paper);
+    scroll-behavior: smooth;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "kern" 1, "liga" 1;
+  }
+
+  h1,
+  h2,
+  .font-editorial {
+    font-family: var(--font-display);
+    letter-spacing: -0.024em;
+    line-height: 1.22;
+    font-weight: 700;
+    text-wrap: balance;
+  }
+
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.014em;
+    line-height: 1.3;
+  }
+
+  p,
+  li {
+    line-height: 1.65;
+  }
+
+  table,
+  td,
+  th {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  .font-data {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums lining-nums;
+    letter-spacing: -0.01em;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Iconic Economist 56px solid red rule */
+.rule-red {
+  border: none;
+  border-top: 3px solid var(--accent);
+  width: 56px;
+  margin: 0 0 18px;
+}
+
+/* Giant Clam & Antique Parchment Diamond Treasure Map (Owner PR #11 ui-kit exact restoration) */
+.clam-zone {
+  position: relative;
+  z-index: 6;
+}
+.clam-stage {
+  position: relative;
+  width: min(560px, 100%);
+  max-width: 100%;
+  margin: 0 auto;
+}
+.clam-photo {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  cursor: pointer;
+  transition: transform 1.45s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.clam-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.clam-photo .img-open {
+  opacity: 0;
+  transition: opacity 1.35s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.clam-photo .img-closed {
+  opacity: 1;
+  transition: opacity 1.35s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.clam-zone.open .clam-photo {
+  transform: scale(1.03);
+}
+.clam-zone.open .img-open {
+  opacity: 1;
+}
+.clam-zone.open .img-closed {
+  opacity: 0;
+}
+.clam-glow {
+  position: absolute;
+  left: 50%;
+  top: 53%;
+  width: 72%;
+  height: 52%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 196, 86, 0.5) 0%,
+    rgba(255, 178, 64, 0.22) 45%,
+    rgba(255, 178, 64, 0) 72%
+  );
+  opacity: 0;
+  transition: opacity 1.4s ease 0.2s;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+.clam-zone.open .clam-glow {
+  opacity: 1;
+}
+.clam-pearl {
+  position: absolute;
+  left: 50%;
+  top: 55%;
+  width: 52%;
+  height: 44%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 214, 120, 0.62) 0%,
+    rgba(255, 186, 84, 0.28) 46%,
+    rgba(255, 186, 84, 0) 72%
+  );
+  mix-blend-mode: screen;
+  pointer-events: none;
+  transition: filter 1.4s ease;
+  animation: pearlBreath 5s ease-in-out infinite alternate;
+}
+.clam-zone.open .clam-pearl {
+  filter: brightness(1.35);
+}
+.clam-leak {
+  position: absolute;
+  left: 50%;
+  top: 52.5%;
+  width: 60%;
+  height: 13%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 205, 105, 0.55) 0%,
+    rgba(255, 178, 70, 0.2) 52%,
+    rgba(255, 178, 70, 0) 76%
+  );
+  mix-blend-mode: screen;
+  pointer-events: none;
+  transition: opacity 1s ease;
+  animation: leakBreath 5s ease-in-out infinite alternate;
+}
+.clam-zone.open .clam-leak {
+  animation: none;
+  opacity: 0;
+}
+@keyframes pearlBreath {
+  from {
+    opacity: 0.5;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+}
+@keyframes leakBreath {
+  from {
+    opacity: 0.3;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0.62;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+
+/* Antique parchment treasure map floating toward clam's lower-left */
+.tmap-zone {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+}
+.tmap-scroll {
+  position: absolute;
+  right: 52%;
+  top: 22%;
+  width: min(510px, 90vw);
+  max-height: min(600px, 80vh);
+  overflow: visible;
+  transform: translateY(24px) scale(0.94);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.95s cubic-bezier(0.34, 1.38, 0.5, 1), opacity 0.55s ease;
+}
+.clam-zone.open .tmap-scroll {
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
+}
+.tmap {
+  position: relative;
+  border-radius: 4px;
+  padding: 26px 28px 20px;
+  color: #3a2f18;
+}
+.tmap-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 4px;
+  pointer-events: none;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 30px, #000 calc(100% - 30px), transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 30px, #000 calc(100% - 30px), transparent 100%);
+  mask-composite: intersect;
+  background:
+    radial-gradient(circle 30px at 96% 60%, rgba(66, 40, 8, 0.38), rgba(66, 40, 8, 0) 72%),
+    radial-gradient(circle 22px at 3.5% 30%, rgba(66, 40, 8, 0.32), rgba(66, 40, 8, 0) 72%),
+    radial-gradient(ellipse 96px 56px at 97% 34%, rgba(112, 78, 28, 0.2), rgba(112, 78, 28, 0) 70%),
+    radial-gradient(ellipse at 50% 46%, rgba(74, 45, 10, 0) 52%, rgba(94, 60, 16, 0.3) 80%, rgba(62, 36, 4, 0.55) 97%, rgba(43, 24, 2, 0.72) 100%),
+    radial-gradient(ellipse at 32% 18%, #f8eed2 0%, #f1e0b2 52%, #dfc78c 100%);
+  box-shadow:
+    0 26px 52px rgba(50, 34, 4, 0.42),
+    inset 0 0 0 2px rgba(94, 60, 16, 0.55),
+    inset 0 0 22px rgba(52, 30, 2, 0.72),
+    inset 0 0 64px rgba(94, 60, 16, 0.55),
+    inset 0 0 130px rgba(74, 45, 10, 0.38);
+  clip-path: polygon(
+    3% 4.6%, 7.5% 1.2%, 15% 3.6%, 24% 0.8%, 35% 2.8%, 47% 0.5%, 58% 2.4%, 70% 0.9%, 81% 3%, 90% 1%, 96.5% 3.4%,
+    99% 8.5%, 97.7% 16%, 99.3% 27%, 98% 38%, 96.5% 45.5%, 99.2% 57%, 98% 70%, 99.4% 82%, 97.5% 93%, 93.5% 98.6%,
+    84% 97%, 74% 99.3%, 63% 97.4%, 52% 99.2%, 41% 96.6%, 30% 99.4%, 19% 97.6%, 10% 99.2%, 3.4% 97.2%,
+    1% 89.5%, 2.7% 79%, 0.7% 66%, 2.3% 54%, 0.5% 41%, 2.5% 29%, 0.9% 17%, 2.1% 9%
+  );
+}
+.tmap-head,
+.tmap-art,
+.tmap-foot {
+  position: relative;
+  z-index: 1;
+}
+.tmap-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.tmap-title {
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-weight: 700;
+  margin: 0;
+  color: #2c2110;
+  line-height: 1.2;
+}
+.tmap-title .co {
+  color: #8a5d10;
+}
+.tmap-compass {
+  flex: none;
+  margin-left: auto;
+  opacity: 0.86;
+  width: 60px;
+  height: 60px;
+}
+.tmap-art {
+  position: relative;
+  margin-top: 8px;
+}
+.tmap-art svg.routes {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.tmap-gem {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: none;
+  border: 0;
+  padding: 5px;
+  min-width: 40px;
+  min-height: 40px;
+  cursor: pointer;
+  z-index: 3;
+  line-height: 0;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tmap-gem svg {
+  display: block;
+  overflow: visible;
+  transform-origin: 50% 50%;
+  animation:
+    gemBreathe 3.9s ease-in-out var(--adel, 0s) infinite alternate,
+    gemPulse 3.1s ease-in-out var(--adel, 0s) infinite alternate;
+}
+.tmap-gem.big svg {
+  animation:
+    gemBreathe 3.9s ease-in-out var(--adel, 0s) infinite alternate,
+    gemPulseBig 3.6s ease-in-out var(--adel, 0s) infinite alternate;
+}
+.tmap-gem:focus-visible {
+  outline: 2px dashed #8a5d10;
+  outline-offset: 1px;
+}
+.tmap-gem::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 96px;
+  height: 96px;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.55;
+  background: repeating-conic-gradient(
+    from 0deg,
+    var(--rays, rgba(166, 18, 32, 0.6)) 0deg 2deg,
+    transparent 2deg 18deg
+  );
+  -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 0%, transparent 68%);
+  animation: gemRays 26s linear infinite;
+  animation-delay: calc(var(--adel, 0s) * -7);
+}
+.tmap-gem.big::before {
+  width: 158px;
+  height: 158px;
+  opacity: 0.68;
+  animation-duration: 34s;
+}
+.tmap-gem::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 50px;
+  height: 50px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.95) 0%,
+    rgba(255, 255, 255, 0.5) 40%,
+    rgba(255, 255, 255, 0) 70%
+  );
+  animation: gemCore 3.9s ease-in-out var(--adel, 0s) infinite alternate;
+}
+.tmap-gem.big::after {
+  width: 86px;
+  height: 86px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(255, 255, 255, 0.72) 42%,
+    rgba(255, 255, 255, 0) 72%
+  );
+}
+@keyframes gemBreathe {
+  from {
+    filter: brightness(0.94) drop-shadow(0 0 3px var(--glow, rgba(217, 168, 63, 0.4)));
+  }
+  to {
+    filter: brightness(1.09) drop-shadow(0 0 7px var(--glow, rgba(217, 168, 63, 0.4)));
+  }
+}
+@keyframes gemPulse {
+  from {
+    transform: translateY(2.5px) scale(1);
+  }
+  to {
+    transform: translateY(-2.5px) scale(1.13);
+  }
+}
+@keyframes gemPulseBig {
+  from {
+    transform: translateY(3.5px) scale(1);
+  }
+  to {
+    transform: translateY(-3.5px) scale(1.2);
+  }
+}
+@keyframes gemRays {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+@keyframes gemCore {
+  from {
+    opacity: 0.5;
+    transform: translate(-50%, -50%) scale(0.93);
+  }
+  to {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(1.07);
+  }
+}
+.tmap-ktree {
+  position: absolute;
+  left: 32%;
+  top: 58%;
+  width: 58px;
+  height: 58px;
+  z-index: 1;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.tmap-ktree .kn {
+  filter: drop-shadow(0 0 3px rgba(217, 168, 63, 0.75));
+  animation: ktreeGlow 4.6s ease-in-out infinite alternate;
+}
+@keyframes ktreeGlow {
+  from {
+    opacity: 0.65;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.tmap-tip {
+  position: absolute;
+  width: 230px;
+  max-width: calc(100% - 16px);
+  z-index: 18;
+  pointer-events: none;
+  padding: 11px 13px 10px;
+  border-radius: 4px;
+  color: #3a2f18;
+  background: radial-gradient(ellipse at 30% 12%, #fbf1d6 0%, #f2e1b4 68%, #e7d196 100%);
+  border: 1px solid rgba(122, 90, 32, 0.68);
+  box-shadow:
+    0 12px 26px rgba(50, 34, 4, 0.42),
+    inset 0 0 14px rgba(94, 60, 16, 0.35);
+}
+@media (max-width: 1024px) {
+  .clam-zone.open .tmap-zone {
+    position: relative;
+    inset: auto;
+    margin-top: 10px;
+  }
+  .clam-zone.open .tmap-scroll {
+    position: relative;
+    left: auto;
+    right: auto;
+    top: auto;
+    width: 100%;
+    max-height: none;
+    margin: 0 auto;
+    transform: none;
+  }
+}
+
+/* Emerging Companies Marquee Band (PR #11 ui-kit) */
+.band-viewport {
+  overflow: hidden;
+  padding: 18px 2px 10px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
+}
+.band-track {
+  display: flex;
+  gap: 14px;
+  width: max-content;
+  animation: bandScroll 88s linear infinite;
+}
+.band-viewport:hover .band-track {
+  animation-play-state: paused;
+}
+@keyframes bandScroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Signal Gem Diamonds (PR #11 ui-kit) */
+.gem-diamond {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  transform: rotate(45deg);
+  border-radius: 1.5px;
+  flex-shrink: 0;
+}
+
+/* Smooth Vertical Ticker for Followed Companies Progress */
+.prog-viewport {
+  overflow: hidden;
+  position: relative;
+  height: 310px;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 7%, #000 92%, transparent);
+  mask-image: linear-gradient(180deg, transparent, #000 7%, #000 92%, transparent);
+}
+.prog-track {
+  display: flex;
+  flex-direction: column;
+  animation: progScroll 36s linear infinite;
+}
+.prog-viewport:hover .prog-track,
+.prog-viewport.is-paused .prog-track {
+  animation-play-state: paused;
+}
+@keyframes progScroll {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+/* Editorial scrollbar polish */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--paper-2);
+}
+::-webkit-scrollbar-thumb {
+  background: #c8c3b8;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #999489;
+}
+
+/* Economist Editorial Reading Progress Ribbon — subtle crimson luminous ink line */
+.economist-progress-stroke {
+  filter: drop-shadow(0 1px 2px rgba(227, 18, 11, 0.34)) drop-shadow(0 0 5px rgba(227, 18, 11, 0.18));
+  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 260ms ease;
+}
+.economist-progress-stroke-scrolling {
+  filter: drop-shadow(0 1px 3px rgba(227, 18, 11, 0.48)) drop-shadow(0 0 8px rgba(227, 18, 11, 0.28));
+}
+.economist-progress-stroke-complete {
+  filter: drop-shadow(0 1px 2px rgba(15, 110, 106, 0.34)) drop-shadow(0 0 5px rgba(15, 110, 106, 0.18));
+  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 320ms ease;
+}
+.economist-progress-sheen {
+  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.economist-progress-nib {
+  transition: cx 180ms cubic-bezier(0.22, 1, 0.36, 1), rx 220ms ease, ry 220ms ease;
+}

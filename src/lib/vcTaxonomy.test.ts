@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   MACRO_DOMAINS,
   SUB_SECTORS,
+  TAXONOMY_ADVERSARIAL_DECISIONS,
   classifyCompanyByVcTaxonomy,
   classifySubSectorFirst,
 } from './vcTaxonomy';
@@ -24,9 +25,10 @@ function makeCompany(partial: Partial<CompanyRecord> & { slug: string; name: str
   };
 }
 
-test('VC taxonomy defines exactly 8 institutional Macro Domains and 44 atomic MECE Sub-Sectors', () => {
+test('VC taxonomy defines exactly 8 institutional Macro Domains and 50 atomic MECE Sub-Sectors', () => {
   assert.equal(MACRO_DOMAINS.length, 8);
-  assert.equal(SUB_SECTORS.length, 44);
+  assert.equal(SUB_SECTORS.length, 50);
+  assert.ok(TAXONOMY_ADVERSARIAL_DECISIONS.length >= 5);
   const domainIds = new Set(MACRO_DOMAINS.map((d) => d.id));
   for (const sub of SUB_SECTORS) {
     assert.ok(domainIds.has(sub.macroDomainId), `Unknown domainId ${sub.macroDomainId} on ${sub.id}`);
@@ -178,7 +180,42 @@ test('Separates Embodied AI & Robotics across Form Factor, Brain/VLA, Core Compo
     }),
   );
   assert.equal(apricity.macroDomain, '具身智能与机器人');
-  assert.equal(apricity.subSector, '医疗手术与商用服务机器人');
+  assert.equal(apricity.subSector, '手术与医疗康复机器人');
+});
+
+test('Adversarial VC split cleanly separates Spatial Computing, BCI, and Autonomous Mobility into 3 independent tracks', () => {
+  const spatial = classifyCompanyByVcTaxonomy(
+    makeCompany({
+      slug: 'rokid-spatial',
+      name: 'XREAL Optics',
+      sector: 'Edge AI & Spatial Hardware',
+      oneLiner: 'Birdbath and waveguide AR smart glasses with spatial computing display optics and AI wearable assistant.',
+    }),
+  );
+  assert.equal(spatial.macroDomain, '商业航天、能源与前沿硬科技');
+  assert.equal(spatial.subSector, '空间计算、AR 光学与 AI 可穿戴');
+
+  const bci = classifyCompanyByVcTaxonomy(
+    makeCompany({
+      slug: 'synchron-bci',
+      name: 'Precision Neuro',
+      sector: 'Healthcare & Neurotech',
+      oneLiner: 'Minimally invasive brain-computer interface (BCI) cortical electrode array decoding neural motor signals.',
+    }),
+  );
+  assert.equal(bci.macroDomain, '商业航天、能源与前沿硬科技');
+  assert.equal(bci.subSector, '脑机接口（BCI）与神经科技');
+
+  const mobility = classifyCompanyByVcTaxonomy(
+    makeCompany({
+      slug: 'wayve-drive',
+      name: 'Wayve',
+      sector: 'Autonomous & Mobility Tech',
+      oneLiner: 'End-to-end embodied AI autonomous driving and L4 robotaxi navigation stack with automotive LiDAR fusion.',
+    }),
+  );
+  assert.equal(mobility.macroDomain, '商业航天、能源与前沿硬科技');
+  assert.equal(mobility.subSector, '智能出行与自动驾驶');
 });
 
 test('Separates AI4S & Healthcare cleanly: Drug Discovery vs Autonomous Wet Labs vs Physics/Materials vs Clinical', () => {

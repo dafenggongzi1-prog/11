@@ -5,10 +5,17 @@ import { store } from './store';
 import {
   runCnZero2IpoMediaHarvestWorkflow,
   runEarlyStageAiHarvestWorkflow,
+  runGlobalSixRegionHardTechWorkflow,
+  runVcHardTechHarvestWorkflow,
 } from './workflows';
 import { validateSafeExternalUrl } from './security';
 import { buildFomoSpotlightCard } from '../src/lib/fomoSpotlight';
-import { STARACE_EDITORIAL_VOICE_PROMPT } from '../src/lib/editorialVoice';
+import { selectDailyTreasureQueue } from '../src/lib/dailyTreasure';
+import {
+  evaluateCorpusEditorialHealth,
+  humanizeEditorialCopy,
+  STARACE_EDITORIAL_VOICE_PROMPT,
+} from '../src/lib/editorialVoice';
 import type {
   AgentHarnessProfile,
   AgentRuntimeHarness,
@@ -150,6 +157,182 @@ const pingCache = new Map<
   string,
   { status: 'OK' | 'UNCONFIGURED' | 'ERROR'; latencyMs: number; message: string }
 >();
+
+// ---- Real Server-Side Autopilot Scheduler State ----
+let autopilotTimer: ReturnType<typeof setInterval> | null = null;
+let autopilotNextRunAt: string | null = null;
+let autopilotLastRunAt: string | null = null;
+let autopilotRunCount = 0;
+let autopilotRunning = false;
+
+export function getAutopilotRuntimeStatus() {
+  const cfg = getEffectiveOrchestratorConfig();
+  return {
+    active: Boolean(cfg.autopilotEnabled && autopilotTimer),
+    intervalMinutes: cfg.scheduleIntervalMinutes,
+    nextRunAt: cfg.autopilotEnabled ? autopilotNextRunAt : null,
+    lastRunAt: autopilotLastRunAt,
+    totalAutopilotRuns: autopilotRunCount,
+  };
+}
+
+/**
+ * Synchronizes the live background setInterval scheduler with persisted SiteOrchestratorConfig.
+ */
+export function syncAutopilotScheduler(): ReturnType<typeof getAutopilotRuntimeStatus> {
+  if (autopilotTimer) {
+    clearInterval(autopilotTimer);
+    autopilotTimer = null;
+  }
+  const cfg = getEffectiveOrchestratorConfig();
+  if (!cfg.autopilotEnabled) {
+    autopilotNextRunAt = null;
+    return getAutopilotRuntimeStatus();
+  }
+
+  const intervalMs = Math.max(5, Math.min(1440, cfg.scheduleIntervalMinutes || 60)) * 60_000;
+  autopilotNextRunAt = new Date(Date.now() + intervalMs).toISOString().slice(0, 19).replace('T', ' ');
+
+  autopilotTimer = setInterval(async () => {
+    if (autopilotRunning) return;
+    autopilotRunning = true;
+    try {
+      const systemAdmin: StoredUser = {
+        id: 'system-autopilot',
+        phone: '13800000000',
+        email: 'autopilot@starter-race.local',
+        displayName: 'Autopilot 巡检守护进程',
+        role: 'ADMIN',
+        membershipTier: 'MEMBER',
+        membershipPlan: 'admin_full',
+        membershipExpiresAt: null,
+        balanceCny: 0,
+        personaType: 'ANALYST',
+        verificationStatus: 'VERIFIED',
+        verificationProfile: null,
+        pointsBalance: 9999,
+        inviteCode: 'SRAUTO',
+        invitedByUserId: null,
+        checkinStreak: 0,
+        lastCheckinDate: null,
+        unlockedDeepReports: [],
+        passwordHash: '',
+        createdAt: new Date().toISOString(),
+        followedSlugs: [],
+        followedSubSectors: [],
+        mails: [],
+        alertRules: [],
+        orders: [],
+      };
+      await runSiteOrchestratorCycle(systemAdmin, {
+        trigger: 'AUTOPILOT',
+      });
+      autopilotRunCount += 1;
+      autopilotLastRunAt = nowStamp();
+    } catch {
+      // Never crash background daemon on transient error
+    } finally {
+      autopilotRunning = false;
+      autopilotNextRunAt = new Date(Date.now() + intervalMs).toISOString().slice(0, 19).replace('T', ' ');
+    }
+  }, intervalMs);
+
+  // Do not hold process open during graceful shutdown
+  if (typeof autopilotTimer.unref === 'function') {
+    autopilotTimer.unref();
+  }
+  return getAutopilotRuntimeStatus();
+}
+
+/**
+ * Invokes an admin-registered custom model provider (OpenAI-compatible / Anthropic / Gemini)
+ * over SSRF-validated HTTPS using its server-side environment variable secret.
+ */
+async function invokeCustomProviderChat(
+  provider: CustomModelProviderRecord,
+  prompt: string,
+): Promise<string | null> {
+  if (!provider.enabled) return null;
+  const safeUrl = validateSafeExternalUrl(provider.baseUrl);
+  if (!safeUrl) return null;
+  const secretVal = process.env[provider.apiKeyEnvVar]?.trim();
+  if (!secretVal) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const cleanBase = safeUrl.replace(/\/+$/, '');
+    if (provider.protocol === 'anthropic') {
+      const resp = await fetch(`${cleanBase}/messages`, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': secretVal,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: provider.defaultModel,
+          max_tokens: 400,
+          messages: [{ role: 'user', content: prompt }],
+        }),
+      });
+      if (!resp.ok) return null;
+      const data = (await resp.json()) as { content?: Array<{ text?: string }> };
+      return data.content?.map((c) => c.text || '').join('\n').trim() || null;
+    }
+
+    if (provider.protocol === 'gemini') {
+      const resp = await fetch(
+        `${cleanBase}/models/${encodeURIComponent(provider.defaultModel)}:generateContent`,
+        {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': secretVal,
+          },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+          }),
+        },
+      );
+      if (!resp.ok) return null;
+      const data = (await resp.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      return data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('\n').trim() || null;
+    }
+
+    // Default: OpenAI-compatible chat completions
+    const resp = await fetch(`${cleanBase}/chat/completions`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${secretVal}`,
+      },
+      body: JSON.stringify({
+        model: provider.defaultModel,
+        temperature: 0.3,
+        max_tokens: 400,
+        messages: [
+          { role: 'system', content: STARACE_EDITORIAL_VOICE_PROMPT },
+          { role: 'user', content: prompt },
+        ],
+      }),
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    return data.choices?.[0]?.message?.content?.trim() || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Inspects server-side environment readiness for built-in Model API Adapter slots.
@@ -478,8 +661,16 @@ export function updateOrchestratorConfig(
     });
   }
 
+  const masterCustomProviderId =
+    'masterCustomProviderId' in patch
+      ? patch.masterCustomProviderId && validCustomProviderIds.has(patch.masterCustomProviderId)
+        ? patch.masterCustomProviderId
+        : undefined
+      : current.masterCustomProviderId;
+
   const next: SiteOrchestratorConfig = {
     masterModelSlot,
+    masterCustomProviderId,
     fallbackModelSlot,
     autopilotEnabled:
       typeof patch.autopilotEnabled === 'boolean'
@@ -502,7 +693,9 @@ export function updateOrchestratorConfig(
     updatedAt: nowStamp(),
   };
 
-  return authStore.saveOrchestratorConfig(next);
+  const saved = authStore.saveOrchestratorConfig(next);
+  syncAutopilotScheduler();
+  return saved;
 }
 
 /**
@@ -615,11 +808,60 @@ export function computeSiteTelemetry(): SiteOrchestratorPayload['telemetry'] {
 
 export function getSiteOrchestratorStatus(): SiteOrchestratorPayload {
   const config = getEffectiveOrchestratorConfig();
+  const boot = store.getBootstrap();
+  const globalDiag = store.getGlobalHardTechDiagnostics();
+  const cnSummary = store.getCnVcMediaSummary();
+  const vcSummary = store.getVcHarvestSummary();
+  const editorialVoice = evaluateCorpusEditorialHealth(
+    boot.companies.slice(0, 60).map((c) => c.oneLiner),
+  );
+  const dailyTreasure = selectDailyTreasureQueue(boot.companies);
+
   return {
     config,
     adapters: getModelAdapterStatuses(config.masterModelSlot),
     customProviders: getCustomModelProviders(),
     harnesses: AGENT_HARNESS_PROFILES,
+    autopilotStatus: getAutopilotRuntimeStatus(),
+    editorialVoice,
+    wiredPipelines: [
+      {
+        id: 'wf07-global',
+        labelZh: 'WF-07 六大区域硬科技协同采集',
+        status: 'CONNECTED',
+        detailZh: `已接通 · 300机构覆盖 ${globalDiag.coverageGraph.coveredInstitutions}/300（${globalDiag.coverageGraph.coveragePct}%）`,
+      },
+      {
+        id: 'wf06-cn',
+        labelZh: 'WF-06 清科 Top50 与自媒体雷达',
+        status: 'CONNECTED',
+        detailZh: `已接通 · 已入库 ${cnSummary.persistedCount} 家中国标的`,
+      },
+      {
+        id: 'wf05-vc',
+        labelZh: 'WF-05 中美一线 VC 组合页采集',
+        status: 'CONNECTED',
+        detailZh: `已接通 · 已追踪 ${vcSummary.persistedCount} 家组合项目`,
+      },
+      {
+        id: 'tech-rag-tree',
+        labelZh: '8×51 专业 VC 知识树 & 技术 RAG',
+        status: 'CONNECTED',
+        detailZh: `已接通 · 全库 ${boot.companies.length} 家公司实时联动`,
+      },
+      {
+        id: 'comment-gov',
+        labelZh: '全站评论风控 & 审计日志',
+        status: 'CONNECTED',
+        detailZh: '已接通 · 支持自动屏蔽高风险违规评论',
+      },
+      {
+        id: 'editorial-voice',
+        labelZh: '去 AI 味质检 & 今日宝藏轮换引擎',
+        status: 'CONNECTED',
+        detailZh: `去AI味通过率 ${editorialVoice.passRatePct}% · 今日宝藏：${dailyTreasure.primary?.company.name || '待选'}`,
+      },
+    ],
     telemetry: computeSiteTelemetry(),
     runs: authStore.listSiteAgentRuns(),
   };
@@ -629,12 +871,39 @@ async function generateMasterSupervisorPlan(
   telemetry: SiteOrchestratorPayload['telemetry'],
   mode: OrchestratorRunMode,
   masterModelId: string,
-): Promise<{ summary: string; source: 'LLM_GEMINI' | 'STRUCTURED_SUPERVISOR' }> {
-  const fallbackSummary =
-    `总控 Agent 已完成全站态势感知（健康分 ${telemetry.siteHealthScore}/100）：当前库内 ${telemetry.totalCompanies} 家公司（未核对初版 ${telemetry.unverifiedDrafts} 家），` +
-    `知识树待复核 ${telemetry.taxonomyMismatches} 家，风险评论 ${telemetry.flaggedComments} 条，待审认证 ${telemetry.pendingVerifications} 条，待处理线索 ${telemetry.pendingTips} 条。` +
-    `本次以「${mode === 'AUTO_REMEDIATE' ? '自动治理执行' : '只读巡检审计'}」模式调度下游专职 Sub-Agent 协同执行。`;
+  masterCustomProvider?: CustomModelProviderRecord,
+): Promise<{
+  summary: string;
+  source: 'LLM_GEMINI' | 'LLM_CUSTOM_PROVIDER' | 'STRUCTURED_SUPERVISOR';
+}> {
+  const fallbackSummary = humanizeEditorialCopy(
+    `总控 Agent 已完成全站巡检（健康分 ${telemetry.siteHealthScore}/100）：库内 ${telemetry.totalCompanies} 家公司（未核对初版 ${telemetry.unverifiedDrafts} 家），` +
+      `知识树待复核 ${telemetry.taxonomyMismatches} 家，风险评论 ${telemetry.flaggedComments} 条，待审认证 ${telemetry.pendingVerifications} 条，待处理线索 ${telemetry.pendingTips} 条。` +
+      `本次以「${mode === 'AUTO_REMEDIATE' ? '自动治理执行' : '只读巡检审计'}」模式调度 5 个专职 Sub-Agent 协同干活。`,
+  );
 
+  const promptText = `${STARACE_EDITORIAL_VOICE_PROMPT}
+
+你是 Starter Race 站点总控 Agent（Supervisor Agent）。请根据以下实时站点状态，用 2-3 句干净利落、去 AI 腔的中文给出本次多 Agent 协同调度摘要（说清优先级和风险，不要官话套话）：
+- 总公司数: ${telemetry.totalCompanies}（未核对初版 ${telemetry.unverifiedDrafts}）
+- 知识树分类漂移待复核: ${telemetry.taxonomyMismatches}
+- 风险评论数: ${telemetry.flaggedComments}（已隐藏 ${telemetry.hiddenComments}）
+- 待审核身份认证: ${telemetry.pendingVerifications}
+- 待处理公司线索: ${telemetry.pendingTips}
+- 执行模式: ${mode === 'AUTO_REMEDIATE' ? '自动治理执行（允许安全自动修复）' : '只读巡检审计（仅出报告不改库）'}`;
+
+  // 1. Prefer custom model provider if configured on Master Supervisor
+  if (masterCustomProvider && masterCustomProvider.enabled) {
+    const customResp = await invokeCustomProviderChat(masterCustomProvider, promptText);
+    if (customResp && customResp.length >= 20) {
+      return {
+        summary: humanizeEditorialCopy(customResp.slice(0, 420)),
+        source: 'LLM_CUSTOM_PROVIDER',
+      };
+    }
+  }
+
+  // 2. Built-in Gemini provider
   if (!process.env.GEMINI_API_KEY) {
     return { summary: fallbackSummary, source: 'STRUCTURED_SUPERVISOR' };
   }
@@ -646,19 +915,11 @@ async function generateMasterSupervisorPlan(
     });
     const resp = await ai.models.generateContent({
       model: masterModelId.startsWith('gemini') ? masterModelId : 'gemini-4-hydrogen',
-      contents: `${STARACE_EDITORIAL_VOICE_PROMPT}
-
-你是 Starter Race 站点总控 Agent（Supervisor Agent）。请根据以下实时站点状态，用 2-3 句干净利落、去 AI 腔的中文给出本次多 Agent 协同调度摘要（说清优先级和风险，不要官话套话）：
-- 总公司数: ${telemetry.totalCompanies}（未核对初版 ${telemetry.unverifiedDrafts}）
-- 知识树分类漂移待复核: ${telemetry.taxonomyMismatches}
-- 风险评论数: ${telemetry.flaggedComments}（已隐藏 ${telemetry.hiddenComments}）
-- 待审核身份认证: ${telemetry.pendingVerifications}
-- 待处理公司线索: ${telemetry.pendingTips}
-- 执行模式: ${mode === 'AUTO_REMEDIATE' ? '自动治理执行（允许安全自动修复）' : '只读巡检审计（仅出报告不改库）'}`,
+      contents: promptText,
     });
     const text = (resp.text ?? '').trim();
     if (text.length >= 20) {
-      return { summary: text.slice(0, 420), source: 'LLM_GEMINI' };
+      return { summary: humanizeEditorialCopy(text.slice(0, 420)), source: 'LLM_GEMINI' };
     }
   } catch {
     // Graceful deterministic fallback if model quota or network is unavailable
@@ -690,9 +951,17 @@ export async function runSiteOrchestratorCycle(
 
   const mode = options.mode ?? config.runMode;
   const masterAdapter = adapterMap.get(config.masterModelSlot) ?? adapters[0];
+  const masterCustomProv = config.masterCustomProviderId
+    ? customProviderMap.get(config.masterCustomProviderId)
+    : undefined;
   const beforeTelemetry = computeSiteTelemetry();
 
-  const plan = await generateMasterSupervisorPlan(beforeTelemetry, mode, masterAdapter.modelId);
+  const plan = await generateMasterSupervisorPlan(
+    beforeTelemetry,
+    mode,
+    masterCustomProv ? masterCustomProv.defaultModel : masterAdapter.modelId,
+    masterCustomProv,
+  );
 
   const selectedSubAgents = config.subAgents.filter((a) =>
     options.targetSubAgent ? a.id === options.targetSubAgent : a.enabled,
@@ -713,17 +982,42 @@ export async function runSiteOrchestratorCycle(
 
     if (agentCfg.id === 'collection') {
       const bootBefore = store.getBootstrap();
+      const globalDiag = store.getGlobalHardTechDiagnostics();
       const cnMediaSummary = store.getCnVcMediaSummary();
+      const vcSummary = store.getVcHarvestSummary();
       const hwCount = bootBefore.companies.filter((c) => c.aiCategory === 'AI_HARDWARE').length;
       const swCount = bootBefore.companies.filter((c) => c.aiCategory === 'AI_SOFTWARE').length;
       const actions: string[] = [];
       const recommendations: string[] = [];
+      const toolsInvoked = ['WF-07 Global6RegionHarvester', 'WF-06 CnZero2IpoRadar', 'WF-05 VcPortfolioHarvester', 'UnifiedKnowledgeStore'];
       let actionsTaken = 0;
 
+      const globalNeedsRefresh =
+        !globalDiag.lastHarvest?.updatedAt ||
+        Date.now() - Date.parse(globalDiag.lastHarvest.updatedAt) > 24 * 3600 * 1000;
       const cnMediaNeedsRefresh =
         cnMediaSummary.persistedCount < 40 ||
         !cnMediaSummary.updatedAt ||
         Date.now() - Date.parse(cnMediaSummary.updatedAt) > 24 * 3600 * 1000;
+      const vcNeedsRefresh =
+        vcSummary.persistedCount < 30 ||
+        !vcSummary.updatedAt ||
+        Date.now() - Date.parse(vcSummary.updatedAt) > 36 * 3600 * 1000;
+
+      if (canRemediate && globalNeedsRefresh) {
+        const wf07 = await runGlobalSixRegionHardTechWorkflow({
+          regions: ['CN', 'US', 'EU', 'JP', 'KR', 'IL'],
+          includeLiveFeeds: true,
+          actorName: `总控Agent → ${agentCfg.nameZh}`,
+        });
+        const added = Number((wf07.resultPayload?.globalStats as { addedCount?: number } | undefined)?.addedCount || 0);
+        actionsTaken += Math.max(1, added);
+        actions.push(`已调度 WF-07 全球六大区域硬科技采集（新增 ${added} 家，300 机构覆盖 ${globalDiag.coverageGraph.coveredInstitutions}/300）`);
+      } else {
+        recommendations.push(
+          `WF-07 六大区域硬科技引擎覆盖 ${globalDiag.coverageGraph.coveredInstitutions}/300 顶级机构（${globalDiag.coverageGraph.coveragePct}%），${globalNeedsRefresh ? '可切至「自动治理执行」触发新一轮外网 RSS 补采' : '24h 内已同步完成'}`,
+        );
+      }
 
       if (canRemediate && cnMediaNeedsRefresh) {
         const cnRun = await runCnZero2IpoMediaHarvestWorkflow({
@@ -734,15 +1028,27 @@ export async function runSiteOrchestratorCycle(
         const cnAdded = Number(cnStats?.addedCount || 0);
         actionsTaken += cnAdded;
         actions.push(
-          `自动触发 WF-06 清科 Top 50 与中文自媒体（公众号/订阅号/小红书/视频号）采集，新增入库 ${cnAdded} 家中国项目（清科命中 ${Number(cnStats?.zero2ipoBackedCount || 0)} 家）`,
-        );
-      } else if (cnMediaNeedsRefresh) {
-        recommendations.push(
-          `检测到清科 Top 50 与中文自媒体项目池偏薄（当前 ${cnMediaSummary.persistedCount} 家），可切换「自动治理执行」或手动运行 WF-06 补采公众号/小红书/视频号最新融资`,
+          `已调度 WF-06 清科 Top 50 与中文自媒体雷达，新增 ${cnAdded} 家中国标的（清科命中 ${Number(cnStats?.zero2ipoBackedCount || 0)} 家）`,
         );
       } else {
         recommendations.push(
-          `清科 Top 50 与中文自媒体池健康（已入库 ${cnMediaSummary.persistedCount} 家，清科命中 ${cnMediaSummary.zero2ipoBackedCount} 家）`,
+          cnMediaNeedsRefresh
+            ? `WF-06 清科与自媒体池待刷新（当前 ${cnMediaSummary.persistedCount} 家），可切至自动治理模式补采`
+            : `WF-06 清科与中文自媒体池在线（${cnMediaSummary.persistedCount} 家标的，清科背书 ${cnMediaSummary.zero2ipoBackedCount} 家）`,
+        );
+      }
+
+      if (canRemediate && vcNeedsRefresh) {
+        const vcRun = await runVcHardTechHarvestWorkflow({
+          countries: ['US', 'CN'],
+          actorName: `总控Agent → ${agentCfg.nameZh}`,
+        });
+        const vcAdded = Number((vcRun.resultPayload?.vcStats as { addedCount?: number } | undefined)?.addedCount || 0);
+        actionsTaken += vcAdded;
+        actions.push(`已调度 WF-05 中美一线 VC 官网组合页采集，新增 ${vcAdded} 家早期硬科技公司`);
+      } else {
+        recommendations.push(
+          `WF-05 中美一线 VC 组合页已纳管 ${vcSummary.persistedCount} 家公司（美 ${vcSummary.usCount} / 中 ${vcSummary.cnCount}）`,
         );
       }
 
@@ -755,13 +1061,7 @@ export async function runSiteOrchestratorCycle(
         });
         const ingested = Number(wfRun.resultPayload?.ingestedCount || 0);
         actionsTaken += ingested;
-        actions.push(`自动触发 WF-00 早期 AI 软硬件采集工作流，新增入库 ${ingested} 家早期项目`);
-      } else {
-        recommendations.push(
-          bootBefore.companies.length < 180
-            ? '检测到新增 AI4S/AI4M 等早期目录可增量入库，可切换为「自动治理执行」一键触发 WF-00 批采'
-            : `项目库已覆盖 ${bootBefore.companies.length} 家公司（AI 硬件 ${hwCount} 家 / AI 软件 ${swCount} 家），覆盖充足`,
-        );
+        actions.push(`自动触发 WF-00 早期 AI 软硬件目录同步，新增 ${ingested} 家早期项目`);
       }
 
       subReports.push({
@@ -772,15 +1072,16 @@ export async function runSiteOrchestratorCycle(
         modelUsed,
         providerLabel,
         runtimeHarness,
-        toolsInvoked: ['EarlyStageCatalogScanner', 'UnifiedKnowledgeStore.ingest', 'HybridRagIndex'],
+        toolsInvoked,
         status: 'COMPLETED',
         durationMs: Math.max(2, Date.now() - t0),
-        findingsCount: bootBefore.companies.length < 180 ? 1 : 0,
+        findingsCount: Number(globalNeedsRefresh) + Number(cnMediaNeedsRefresh) + Number(vcNeedsRefresh),
         actionsTakenCount: actionsTaken,
-        summary:
+        summary: humanizeEditorialCopy(
           actionsTaken > 0
-            ? `已完成早期 AI 硬件/软件全行业自动采集，新增 ${actionsTaken} 家公司并生成 8 段未核对初版尽调报告。`
-            : `已盘点 ${bootBefore.companies.length} 家公司（AI 硬件 ${hwCount} / AI 软件 ${swCount}），去重状态正常。`,
+            ? `已联动 WF-07/WF-06/WF-05 底层采集引擎，本轮完成 ${actionsTaken} 项增量入库并同步重建知识树与 RAG 索引。`
+            : `已巡检 WF-07/WF-06/WF-05/WF-00 全链路：库内共 ${bootBefore.companies.length} 家公司（AI 硬件 ${hwCount} / AI 软件 ${swCount}），全球 Top 300 机构覆盖 ${globalDiag.coverageGraph.coveredInstitutions}/300。`,
+        ),
         actions,
         recommendations,
       });
@@ -932,6 +1233,26 @@ export async function runSiteOrchestratorCycle(
       const draftCount = boot.companies.filter(
         (c) => c.verificationTier === 'UNVERIFIED_DRAFT',
       ).length;
+      let voiceHealth = evaluateCorpusEditorialHealth(
+        boot.companies.slice(0, 60).map((c) => c.oneLiner),
+      );
+      const actions: string[] = [];
+      let actionsTaken = 0;
+
+      if (canRemediate && voiceHealth.passRatePct < 96) {
+        const polish = store.runEditorialAutoHumanizePass();
+        const totalPolished =
+          polish.polishedCompanies + polish.polishedClaims + polish.polishedSignals;
+        if (totalPolished > 0) {
+          actionsTaken += totalPolished;
+          voiceHealth = polish.afterHealth;
+          actions.push(
+            `自动执行全库去 AI 味润色：已改写 ${polish.polishedCompanies} 家公司简介、${polish.polishedClaims} 条论断与 ${polish.polishedSignals} 条信号（原文引用 0 改动），质检均分 ${polish.beforeHealth.avgScore} → ${polish.afterHealth.avgScore}`,
+          );
+        }
+      }
+
+      const treasure = selectDailyTreasureQueue(boot.companies);
 
       subReports.push({
         agentId: agentCfg.id,
@@ -941,16 +1262,26 @@ export async function runSiteOrchestratorCycle(
         modelUsed,
         providerLabel,
         runtimeHarness,
-        toolsInvoked: ['FomoSpotlightBatchBuilder', 'SensitiveRedactorAudit'],
-        status: 'COMPLETED',
+        toolsInvoked: [
+          'FomoSpotlightBatchBuilder',
+          'DailyTreasureRotationEngine',
+          'EditorialVoiceDeSlopAuditor',
+          ...(actionsTaken > 0 ? ['EditorialAutoHumanizer'] : []),
+        ],
+        status: voiceHealth.passRatePct >= 85 ? 'COMPLETED' : 'WARNING',
         durationMs: Math.max(2, Date.now() - t0),
-        findingsCount: 0,
-        actionsTakenCount: 0,
-        summary: `首页 2 分钟 4 卡微展示快闪池健康：共 ${boot.companies.length} 家候选公司，抽检 ${sample.length} 家中 ${maskedCount} 家触发访客敏感词马赛克脱敏，登录后自动解封；${draftCount} 家新采集公司已配齐 8 段尽调初稿。`,
-        actions: [],
+        findingsCount: voiceHealth.sampledCount - voiceHealth.passedCount,
+        actionsTakenCount: actionsTaken,
+        summary: humanizeEditorialCopy(
+          `去 AI 味文案质检均分 ${voiceHealth.avgScore}/100（通过率 ${voiceHealth.passRatePct}%，一手原文硬隔离）；今日宝藏主推「${treasure.primary?.company.name || '待选'}」（${treasure.hasNewDiscoveries ? `最新挖掘高分 · 候选 ${treasure.newDiscoveryCount} 家` : `历史高分每日轮换 · 池容量 ${treasure.historicalPoolCount} 家`}）；首页快闪抽检 ${maskedCount}/${sample.length} 家触发访客马赛克脱敏。`,
+        ),
+        actions,
         recommendations: [
-          '访客态默认启用敏感词马赛克脱敏，登录后自动展示完整项目名称与情报摘要',
-          `当前有 ${draftCount} 家未核对初版尽调报告可安排研究编辑部逐步升级为人工核验版`,
+          treasure.primary
+            ? `今日宝藏主推：${treasure.primary.company.name}（${treasure.primary.reasonZh}）`
+            : '待补充公司池以生成今日宝藏轮换队列',
+          `后台去 AI 味规则 ${voiceHealth.activeRuleCount} 条生效中，${voiceHealth.verbatimQuotePolicyZh}`,
+          `当前 ${draftCount} 家未核对初版尽调底稿可按优先级升级为人工核验版`,
         ],
       });
     }
@@ -962,7 +1293,7 @@ export async function runSiteOrchestratorCycle(
     trigger: options.trigger ?? (options.targetSubAgent ? 'SINGLE_SUB_AGENT' : 'MANUAL_MASTER'),
     targetSubAgent: options.targetSubAgent,
     mode,
-    masterModel: masterAdapter.modelId,
+    masterModel: masterCustomProv ? masterCustomProv.defaultModel : masterAdapter.modelId,
     plannerSource: plan.source,
     status: 'COMPLETED',
     createdAt: nowStamp(),

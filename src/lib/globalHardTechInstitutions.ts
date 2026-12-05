@@ -908,6 +908,23 @@ export function gradeDealConfidence(input: {
   };
 }
 
+const PDF_SHORT_ALIAS_TO_INST_ID: Record<string, string> = {
+  阿里: 'cn-31',
+  阿里巴巴: 'cn-31',
+  美团: 'cn-32',
+  google: 'us-16',
+  mitsui: 'jp-43',
+  samsung: 'kr-07',
+  breakthrough: 'us-45',
+  mufg: 'jp-08',
+  nvidia: 'us-19',
+  宁德: 'cn-38',
+};
+
+const INSTITUTION_BY_ID: Map<string, GlobalInstitutionRecord> = new Map(
+  GLOBAL_HARDTECH_TOP300.map((inst) => [inst.id, inst]),
+);
+
 /**
  * Matches an investor list (and optional text) against the 300 Global Hard-Tech Institutions.
  */
@@ -925,6 +942,15 @@ export function matchGlobalTop300Institutions(
     if (exact) {
       matched.set(exact.id, exact);
       continue;
+    }
+
+    const shortId = PDF_SHORT_ALIAS_TO_INST_ID[clean.toLowerCase()] || PDF_SHORT_ALIAS_TO_INST_ID[clean];
+    if (shortId) {
+      const hit = INSTITUTION_BY_ID.get(shortId);
+      if (hit) {
+        matched.set(hit.id, hit);
+        continue;
+      }
     }
 
     // Substring match for composite labels like "NVIDIA NVentures / 红杉中国"
@@ -1022,6 +1048,95 @@ export const HARVEST_ROOT_CAUSE_DIAGNOSTICS: RootCauseComparisonItem[] = [
     legacyGapZh: '扁平入库无法反查哪 50 家机构尚未命中、哪些项目缺机构背书，也无数据源置信等级与工商穿透边界说明。',
     upgradedCapabilityZh: '实时计算 300 机构覆盖率矩阵、自动生成未覆盖机构补采线索队列，并为每笔融资标注 A/B/C 置信等级。',
     impactMetric: '扁平入库 → 双向图谱 + A/B/C 审计',
+  },
+];
+
+export interface RegistryVerificationProtocolItem {
+  countryCode: string;
+  countryZh: string;
+  registrySystem: string;
+  publicFieldsZh: string;
+  disclosesShareholders: 'YES_LLC' | 'PARTIAL_UBO' | 'NO';
+  disclosesLabelZh: string;
+  auditConclusionZh: string;
+}
+
+/**
+ * 8-Country Corporate Registry Verification Boundary Protocol (aligned with 2024–2026 Hard-Tech Audit).
+ * Clarifies why corporate registries are NOT VC portfolio databases in US/EU/JP/KR/IL.
+ */
+export const GLOBAL_REGISTRY_VERIFICATION_MATRIX: RegistryVerificationProtocolItem[] = [
+  {
+    countryCode: 'CN',
+    countryZh: '中国',
+    registrySystem: '国家企业信用信息公示系统 / 企查查',
+    publicFieldsZh: '注册资本、股东及出资比例、主要人员、历史变更记录',
+    disclosesShareholders: 'YES_LLC',
+    disclosesLabelZh: '是（有限责任公司）',
+    auditConclusionZh: '可穿透核验中国有限责任公司机构股东，适合作为工商交叉复核基准。',
+  },
+  {
+    countryCode: 'US',
+    countryZh: '美国',
+    registrySystem: '州务卿公司注册处（Delaware 等） / SEC Form D',
+    publicFieldsZh: '注册代理人、董事/高管；Form D 仅披露融资总额与发行人，股东名册不公开',
+    disclosesShareholders: 'NO',
+    disclosesLabelZh: '否',
+    auditConclusionZh: '无法从州注册处补全 VC 股东，需以公司官宣、机构组合页与权威财经媒体交叉核验。',
+  },
+  {
+    countryCode: 'UK',
+    countryZh: '英国',
+    registrySystem: 'Companies House / PSC',
+    publicFieldsZh: '董事、PSC（≥25% 重大控制人）、年度财务报表',
+    disclosesShareholders: 'PARTIAL_UBO',
+    disclosesLabelZh: '部分（仅 ≥25% PSC）',
+    auditConclusionZh: '少数股权 VC 通常低于 25% 阈值不会出现在 PSC 名单，不能替代完整 Cap Table。',
+  },
+  {
+    countryCode: 'FR',
+    countryZh: '法国',
+    registrySystem: 'INPI / RCS',
+    publicFieldsZh: '公司基本信息、部分受益所有人（UBO）与年报',
+    disclosesShareholders: 'PARTIAL_UBO',
+    disclosesLabelZh: '部分（UBO）',
+    auditConclusionZh: '法国受益所有人登记不覆盖早期少数股权 VC，需依靠 Tech.eu / 机构官宣。',
+  },
+  {
+    countryCode: 'DE',
+    countryZh: '德国',
+    registrySystem: 'Unternehmensregister / Transparenzregister',
+    publicFieldsZh: '财务报表、法定代表人及高比例受益所有人',
+    disclosesShareholders: 'PARTIAL_UBO',
+    disclosesLabelZh: '部分（UBO）',
+    auditConclusionZh: '少数股权风险投资方通常不在公开披露范围内，需结合新闻稿与机构组合页核验。',
+  },
+  {
+    countryCode: 'IL',
+    countryZh: '以色列',
+    registrySystem: 'Companies Registrar（以色列公司注册处）',
+    publicFieldsZh: '公司基本信息与董事；股东名册仅对股东及董事开放查询',
+    disclosesShareholders: 'NO',
+    disclosesLabelZh: '否',
+    auditConclusionZh: '以色列天使及早期基金无法通过注册处补齐，必须依托 CTech / Calcalist 与官方新闻稿。',
+  },
+  {
+    countryCode: 'KR',
+    countryZh: '韩国',
+    registrySystem: 'IROS 法人登记 / DART',
+    publicFieldsZh: 'IROS 法人登记不含股东名册；DART 仅覆盖公众上市公司及大额发债主体',
+    disclosesShareholders: 'NO',
+    disclosesLabelZh: '否',
+    auditConclusionZh: '非上市硬科技与加速器参投需依赖 WOWTALE / Platum 与官方融资公告。',
+  },
+  {
+    countryCode: 'JP',
+    countryZh: '日本',
+    registrySystem: '法务局商业登记 / EDINET',
+    publicFieldsZh: '公司基本登记与役员信息；非上市公司股东名册不公开',
+    disclosesShareholders: 'NO',
+    disclosesLabelZh: '否',
+    auditConclusionZh: '需依托 STARTUP DB、PR TIMES、日本经产省及各 VC/CVC 官宣披露交叉确认。',
   },
 ];
 

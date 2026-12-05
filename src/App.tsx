@@ -8,8 +8,12 @@ import {
 import { AuthViews, type AuthSuccessPayload } from './components/AuthViews';
 import { ReaderHomeView } from './components/ReaderHomeView';
 import { ReaderDiscoverView } from './components/ReaderDiscoverView';
-import { ReaderCompaniesView } from './components/ReaderCompaniesView';
+import {
+  ReaderCompaniesView,
+  type CompaniesInitialPreset,
+} from './components/ReaderCompaniesView';
 import { ReaderCompanyDetailView } from './components/ReaderCompanyDetailView';
+import { GlobalCommandPalette } from './components/GlobalCommandPalette';
 import { ReaderMeView } from './components/ReaderMeView';
 import { ReaderNewsView } from './components/ReaderNewsView';
 import { ReaderPricingView } from './components/ReaderPricingView';
@@ -20,12 +24,15 @@ import { AdminWorkflowsView } from './components/AdminWorkflowsView';
 import { AdminModerationView } from './components/AdminModerationView';
 import { AdminGovernanceView } from './components/AdminGovernanceView';
 import { AdminAgentHubView } from './components/AdminAgentHubView';
+import { AdminPermissionsView } from './components/AdminPermissionsView';
 import { KnowledgeTreeView } from './components/KnowledgeTreeView';
 import { RagResearchView } from './components/RagResearchView';
 import { CollectionHubView } from './components/CollectionHubView';
 import { DatabaseGovernanceView } from './components/DatabaseGovernanceView';
 import { CompanyDrawer } from './components/CompanyDrawer';
 import { IndustryReportModal } from './components/IndustryReportModal';
+import { PartnerPortalSite } from './components/PartnerPortalSite';
+import { hasAdminPermission, resolveEffectiveAdminPermissions } from './lib/adminPermissions';
 import { apiFetch, setAuthToken } from './lib/apiClient';
 import { parseCompanySlugFromSearch } from './lib/dossierShare';
 import { LocaleProvider, useLocale } from './lib/i18n';
@@ -81,8 +88,21 @@ interface BootstrapPayload {
   recentSignals: SignalRecord[];
 }
 
+function isPartnerPortalLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return (
+    params.get('site') === 'partners' ||
+    window.location.pathname === '/partners-hub' ||
+    window.location.pathname === '/partners'
+  );
+}
+
 function AppShell() {
   const { t } = useLocale();
+  const [isPartnerPortal, setIsPartnerPortal] = useState<boolean>(() =>
+    isPartnerPortalLocation(),
+  );
   const [surface, setSurface] = useState<AppSurface>('reader');
   const [readerTab, setReaderTab] = useState<ReaderTab>('home');
   const [previousReaderTab, setPreviousReaderTab] = useState<ReaderTab>('home');
@@ -113,8 +133,13 @@ function AppShell() {
     subject?: string;
   } | null>(null);
 
-  // Reader frontstage filters
+  // Reader frontstage filters & global command palette
   const [readerDomainFilter, setReaderDomainFilter] = useState<string | undefined>(undefined);
+  const [companiesPreset, setCompaniesPreset] = useState<{
+    nonce: number;
+    preset: CompaniesInitialPreset;
+  } | null>(null);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
 
   // Cross-module context handoffs inside Admin Console
   const [treeDomainFilter, setTreeDomainFilter] = useState<string | undefined>(undefined);
@@ -144,10 +169,53 @@ function AppShell() {
 
   const [activeReportSubSector, setActiveReportSubSector] = useState<string | null>(null);
 
-  const isAdmin = currentUser?.role === 'ADMIN';
+  const isAdmin = currentUser?.role === 'ADMIN' && !currentUser.adminDisabled;
   const isActiveMember = Boolean(
-    currentUser && (currentUser.role === 'ADMIN' || currentUser.membershipTier === 'MEMBER'),
+    currentUser && (isAdmin || currentUser.membershipTier === 'MEMBER'),
   );
+  const allowedAdminTabs = useMemo(
+    () => (currentUser && isAdmin ? resolveEffectiveAdminPermissions(currentUser) : []),
+    [currentUser, isAdmin],
+  );
+
+  // Sync standalone Partner Ecosystem Website routing on browser back/forward
+  useEffect(() => {
+    const onPopState = () => {
+      setIsPartnerPortal(isPartnerPortalLocation());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const handleOpenPartnerPortal = useCallback((e?: React.MouseEvent) => {
+    if (e) e.preventDefault();
+    try {
+      window.history.pushState({}, '', '/?site=partners');
+    } catch {
+      // Ignore history restrictions in sandboxed frames
+    }
+    setIsPartnerPortal(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleReturnFromPartnerPortal = useCallback(() => {
+    try {
+      window.history.pushState({}, '', '/');
+    } catch {
+      // Ignore history restrictions in sandboxed frames
+    }
+    setIsPartnerPortal(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  // Auto-fallback to first permitted admin tab if current admin lacks permission for active tab
+  useEffect(() => {
+    if (surface === 'admin' && isAdmin && allowedAdminTabs.length > 0) {
+      if (!allowedAdminTabs.includes(adminTab)) {
+        setAdminTab(allowedAdminTabs[0]);
+      }
+    }
+  }, [surface, isAdmin, allowedAdminTabs, adminTab]);
 
   const followedSlugs = useMemo(
     () => new Set(currentUser?.followedSlugs ?? []),
@@ -199,6 +267,20 @@ function AppShell() {
   useEffect(() => {
     void loadPublicHome();
   }, [loadPublicHome]);
+
+  // Global ⌘K / Ctrl+K shortcut for instant cross-entity search palette
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') {
+        if (surface === 'reader') {
+          ev.preventDefault();
+          setGlobalSearchOpen((open) => !open);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [surface]);
 
   // Helper: Gate protected Reader actions for Guests / Free Non-Members
   const ensureMemberAccess = (reason: string): boolean => {
@@ -411,10 +493,14 @@ function AppShell() {
     }
   };
 
-  // Reader frontstage opens full-page Company Detail view (Member-gated)
+  // Reader frontstage opens full-page Company Detail view (Member-gated, EXCEPT 1 weekly guest sample)
   const handleOpenReaderCompany = async (slug: string) => {
+    const isGuestSample =
+      !isActiveMember && Boolean(publicHome?.weeklySample && publicHome.weeklySample.slug === slug);
+
     const totalCount = bootstrap?.meta.totalCompanies ?? publicHome?.meta.totalCompanies ?? 150;
     if (
+      !isGuestSample &&
       !ensureMemberAccess(
         t(
           `请先登录并开通正式会员，解锁全部 ${totalCount} 家公司商业拆解、8 段尽调初稿与逐字证据。`,
@@ -435,7 +521,10 @@ function AppShell() {
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
-      const resp = await apiFetch(`/api/companies/${encodeURIComponent(slug)}`);
+      const endpoint = isGuestSample
+        ? `/api/public/sample-company/${encodeURIComponent(slug)}`
+        : `/api/companies/${encodeURIComponent(slug)}`;
+      const resp = isGuestSample ? await fetch(endpoint) : await apiFetch(endpoint);
       if (resp.ok) {
         const data = (await resp.json()) as CompanyDossier;
         setReaderCompanyDossier(data);
@@ -566,9 +655,29 @@ function AppShell() {
       return;
     }
     setReaderDomainFilter(domainName);
+    setCompaniesPreset(null);
     setSurface('reader');
     setReaderTab('companies');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleJumpToCompaniesWithPreset = (preset: CompaniesInitialPreset) => {
+    const totalCount = bootstrap?.meta.totalCompanies ?? publicHome?.meta.totalCompanies ?? 150;
+    if (
+      !ensureMemberAccess(
+        t(
+          `请先登录并开通正式会员后浏览全部 ${totalCount} 家公司拆解档案与横向对比。`,
+          `Please sign in and activate membership to browse all ${totalCount} company dossiers and compare peers.`,
+        ),
+      )
+    ) {
+      return;
+    }
+    setReaderDomainFilter(preset.domain);
+    setCompaniesPreset({ nonce: Date.now(), preset });
+    setSurface('reader');
+    setReaderTab('companies');
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleOpenInbox = () => {
@@ -625,8 +734,11 @@ function AppShell() {
 
   const handleOpenAdmin = (tab: AdminTab = 'overview') => {
     if (!isAdmin) return;
+    const targetTab = hasAdminPermission(currentUser, tab)
+      ? tab
+      : (allowedAdminTabs[0] ?? 'overview');
     setSurface('admin');
-    setAdminTab(tab);
+    setAdminTab(targetTab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -637,6 +749,15 @@ function AppShell() {
   const homeDomains = bootstrap?.domains ?? publicHome?.domains ?? [];
   const homeCompanies = bootstrap?.companies ?? publicHome?.teaserCompanies ?? [];
   const activePricing = bootstrap?.pricing ?? publicHome?.pricing;
+
+  if (isPartnerPortal) {
+    return (
+      <PartnerPortalSite
+        currentUser={currentUser}
+        onReturnToMainSite={handleReturnFromPartnerPortal}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#121212]">
@@ -671,6 +792,7 @@ function AppShell() {
           setSurface(next);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
       />
 
       <main className="flex-1">
@@ -703,12 +825,17 @@ function AppShell() {
                 meta={homeMeta}
                 domains={homeDomains}
                 companies={homeCompanies}
+                weeklySample={publicHome.weeklySample ?? null}
                 isActiveMember={isActiveMember}
                 isLoggedIn={Boolean(currentUser)}
                 followedSubSectors={followedSubSectors}
                 onOpenCompany={(slug) => void handleOpenReaderCompany(slug)}
                 onJumpToDiscover={handleJumpToDiscover}
                 onJumpToCompanies={handleJumpToCompanies}
+                onSelectSubSector={(subSector, macroDomain) =>
+                  handleJumpToCompaniesWithPreset({ subSector, domain: macroDomain })
+                }
+                onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
                 onToggleFollowSubSector={(sub) => void handleToggleFollowSubSector(sub)}
                 onOpenIndustryReport={handleOpenIndustryReport}
                 onOpenLogin={() => handleSelectReaderTab('login')}
@@ -777,60 +904,73 @@ function AppShell() {
                 recentSignals={bootstrap.recentSignals}
                 initialDomain={readerDomainFilter}
                 onOpenCompany={(slug) => void handleOpenReaderCompany(slug)}
+                onJumpToCompaniesPreset={handleJumpToCompaniesWithPreset}
               />
             )}
 
             {readerTab === 'companies' && isActiveMember && bootstrap && (
               <ReaderCompaniesView
-                key={readerDomainFilter || 'all-co'}
+                key={companiesPreset ? `preset-${companiesPreset.nonce}` : readerDomainFilter || 'all-co'}
                 domains={bootstrap.domains}
                 companies={bootstrap.companies}
                 followedSlugs={followedSlugs}
                 initialDomain={readerDomainFilter}
+                initialPreset={companiesPreset?.preset ?? null}
                 onToggleFollow={(slug) => void handleToggleFollow(slug)}
                 onOpenCompany={(slug) => void handleOpenReaderCompany(slug)}
               />
             )}
 
-            {readerTab === 'company' && isActiveMember && bootstrap && (
-              <ReaderCompanyDetailView
-                key={readerCompanyDossier?.company.slug || 'loading'}
-                dossier={readerCompanyDossier}
-                loading={readerCompanyLoading}
-                allCompanies={bootstrap.companies}
-                followed={
-                  readerCompanyDossier ? followedSlugs.has(readerCompanyDossier.company.slug) : false
-                }
-                followedSubSectors={followedSubSectors}
-                isAdmin={isAdmin}
-                currentUser={currentUser}
-                currentUserId={currentUser?.id ?? null}
-                onBack={() => {
-                  if (typeof window !== 'undefined' && window.location.search.includes('company=')) {
-                    window.history.replaceState(null, '', '/');
+            {readerTab === 'company' &&
+              (isActiveMember ||
+                Boolean(readerCompanyDossier?.isGuestWeeklySample) ||
+                readerCompanyLoading) && (
+                <ReaderCompanyDetailView
+                  key={readerCompanyDossier?.company.slug || 'loading'}
+                  dossier={readerCompanyDossier}
+                  loading={readerCompanyLoading}
+                  allCompanies={bootstrap?.companies ?? publicHome.teaserCompanies ?? []}
+                  followed={
+                    readerCompanyDossier ? followedSlugs.has(readerCompanyDossier.company.slug) : false
                   }
-                  setReaderTab(
-                    previousReaderTab === 'company' ? 'companies' : previousReaderTab,
-                  );
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                onToggleFollow={(slug) => void handleToggleFollow(slug)}
-                onToggleFollowSubSector={(sub) => void handleToggleFollowSubSector(sub)}
-                onOpenIndustryReport={handleOpenIndustryReport}
-                onOpenNews={() => handleSelectReaderTab('news')}
-                onOpenCompany={(slug) => void handleOpenReaderCompany(slug)}
-                onDossierUpdated={(next) => setReaderCompanyDossier(next)}
-                onTaxonomyUpdated={async () => {
-                  await loadPublicHome();
-                  if (currentUser) await loadProtectedData(currentUser.role);
-                }}
-                onUserUpdated={(next) => setCurrentUser(next)}
-                onOpenWallet={() => handleOpenWallet('verify')}
-                onStartAdminRag={(q, slug) => handleJumpToRag(q, slug)}
-                onStartAdminCollect={handleCollectGap}
-                onMessageAuthor={handleMessageBbsAuthor}
-              />
-            )}
+                  followedSubSectors={followedSubSectors}
+                  isAdmin={isAdmin}
+                  currentUser={currentUser}
+                  currentUserId={currentUser?.id ?? null}
+                  onBack={() => {
+                    if (typeof window !== 'undefined' && window.location.search.includes('company=')) {
+                      window.history.replaceState(null, '', '/');
+                    }
+                    setReaderTab(
+                      !isActiveMember
+                        ? 'home'
+                        : previousReaderTab === 'company'
+                          ? 'companies'
+                          : previousReaderTab,
+                    );
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  onToggleFollow={(slug) => void handleToggleFollow(slug)}
+                  onToggleFollowSubSector={(sub) => void handleToggleFollowSubSector(sub)}
+                  onOpenIndustryReport={handleOpenIndustryReport}
+                  onOpenNews={() => handleSelectReaderTab('news')}
+                  onOpenCompany={(slug) => void handleOpenReaderCompany(slug)}
+                  onDossierUpdated={(next) => setReaderCompanyDossier(next)}
+                  onTaxonomyUpdated={async () => {
+                    await loadPublicHome();
+                    if (currentUser) await loadProtectedData(currentUser.role);
+                  }}
+                  onUserUpdated={(next) => setCurrentUser(next)}
+                  onOpenWallet={() => handleOpenWallet('verify')}
+                  onStartAdminRag={(q, slug) => handleJumpToRag(q, slug)}
+                  onStartAdminCollect={handleCollectGap}
+                  onMessageAuthor={handleMessageBbsAuthor}
+                  onComparePeers={(slugs) =>
+                    handleJumpToCompaniesWithPreset({ compareSlugs: slugs, openCompare: true })
+                  }
+                  onOpenPricing={() => handleSelectReaderTab('pricing')}
+                />
+              )}
 
             {readerTab === 'mine' && isActiveMember && bootstrap && (
               <ReaderMeView
@@ -842,6 +982,7 @@ function AppShell() {
                 mails={mails}
                 alertRules={alertRules}
                 initialSubTab={meSubTab}
+                userDisplayName={currentUser?.displayName}
                 onToggleFollow={(slug) => void handleToggleFollow(slug)}
                 onToggleFollowSubSector={(sub) => void handleToggleFollowSubSector(sub)}
                 onOpenIndustryReport={handleOpenIndustryReport}
@@ -879,9 +1020,9 @@ function AppShell() {
             )}
           </>
         ) : isAdmin && bootstrap ? (
-          /* Admin Console (Inkstone): Hosts all 7 Modules including Workflows & Community Moderation */
+          /* Admin Console (Inkstone): Permission-Gated 10-Module Suite */
           <div className="bg-white">
-            {adminTab === 'overview' && (
+            {adminTab === 'overview' && hasAdminPermission(currentUser, 'overview') && (
               <OverviewView
                 meta={bootstrap.meta}
                 domains={bootstrap.domains}
@@ -898,7 +1039,7 @@ function AppShell() {
               />
             )}
 
-            {adminTab === 'workflows' && (
+            {adminTab === 'workflows' && hasAdminPermission(currentUser, 'workflows') && (
               <AdminWorkflowsView
                 companies={bootstrap.companies}
                 domains={bootstrap.domains}
@@ -910,7 +1051,7 @@ function AppShell() {
               />
             )}
 
-            {adminTab === 'agents' && (
+            {adminTab === 'agents' && hasAdminPermission(currentUser, 'agents') && (
               <AdminAgentHubView
                 onDataUpdated={async () => {
                   await loadPublicHome();
@@ -919,9 +1060,10 @@ function AppShell() {
               />
             )}
 
-            {adminTab === 'tree' && (
+            {adminTab === 'tree' && hasAdminPermission(currentUser, 'tree') && (
               <KnowledgeTreeView
                 tree={tree}
+                recentSignals={bootstrap.recentSignals}
                 initialDomainFilter={treeDomainFilter}
                 reconstructing={reconstructing}
                 reparenting={reparenting}
@@ -934,7 +1076,7 @@ function AppShell() {
               />
             )}
 
-            {adminTab === 'rag' && (
+            {adminTab === 'rag' && hasAdminPermission(currentUser, 'rag') && (
               <RagResearchView
                 companies={bootstrap.companies}
                 domains={bootstrap.domains}
@@ -946,7 +1088,7 @@ function AppShell() {
               />
             )}
 
-            {adminTab === 'collect' && (
+            {adminTab === 'collect' && hasAdminPermission(currentUser, 'collect') && (
               <CollectionHubView
                 companies={bootstrap.companies}
                 initialCompanySlug={collectDraft.companySlug}
@@ -956,29 +1098,39 @@ function AppShell() {
                   if (currentUser) await loadProtectedData(currentUser.role);
                 }}
                 onJumpToRag={(q, slug) => handleJumpToRag(q, slug)}
+                onJumpToWorkflows={() => setAdminTab('workflows')}
               />
             )}
 
-            {adminTab === 'moderation' && (
+            {adminTab === 'moderation' && hasAdminPermission(currentUser, 'moderation') && (
               <AdminModerationView
                 companies={bootstrap.companies}
+                currentUser={currentUser}
                 onOpenCompany={(slug) => void handleOpenAdminDrawer(slug)}
               />
             )}
 
-            {adminTab === 'members' && <AdminGovernanceView />}
-
-            {adminTab === 'db' && bootstrap.auditMetrics && (
-              <DatabaseGovernanceView
-                auditMetrics={bootstrap.auditMetrics}
-                auditReport={bootstrap.auditReport}
-                onOpenCompany={(slug) => void handleOpenAdminDrawer(slug)}
-                onDataUpdated={async () => {
-                  await loadPublicHome();
-                  if (currentUser) await loadProtectedData(currentUser.role);
-                }}
-              />
+            {adminTab === 'members' && hasAdminPermission(currentUser, 'members') && (
+              <AdminGovernanceView />
             )}
+
+            {adminTab === 'db' &&
+              hasAdminPermission(currentUser, 'db') &&
+              bootstrap.auditMetrics && (
+                <DatabaseGovernanceView
+                  auditMetrics={bootstrap.auditMetrics}
+                  auditReport={bootstrap.auditReport}
+                  onOpenCompany={(slug) => void handleOpenAdminDrawer(slug)}
+                  onDataUpdated={async () => {
+                    await loadPublicHome();
+                    if (currentUser) await loadProtectedData(currentUser.role);
+                  }}
+                />
+              )}
+
+            {adminTab === 'permissions' &&
+              hasAdminPermission(currentUser, 'permissions') &&
+              currentUser && <AdminPermissionsView currentUser={currentUser} />}
           </div>
         ) : null}
       </main>
@@ -1082,6 +1234,25 @@ function AppShell() {
             {t('句句有据。 © 2026', 'Evidence-Backed Intelligence. © 2026')}
           </span>
         </div>
+
+        {/* Dedicated Bottom External Link Bar to Standalone Third-Party Ecosystem Website */}
+        <div className="border-t border-white/10 bg-[#0d0d1d]">
+          <div className="max-w-[1160px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-[#a8a8c0]">
+              <span className="font-semibold text-white">产业生态服务外链</span>
+              <span aria-hidden="true">·</span>
+              <span>地方招商引资平台 / 科创律所 / 财务审计 / 专业财顾 (FA) / 硬科技招聘支持</span>
+            </div>
+            <a
+              href="/?site=partners"
+              data-testid="footer-partner-portal-link"
+              onClick={handleOpenPartnerPortal}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#e3120b] text-white hover:bg-[#b30d08] transition-colors whitespace-nowrap shrink-0"
+            >
+              进入独立三方生态服务平台（Partner Nexus · Open API 同步） ↗
+            </a>
+          </div>
+        </div>
       </footer>
 
       {/* Fast slide-over drawer used inside Inkstone Admin Console */}
@@ -1105,6 +1276,20 @@ function AppShell() {
         onToggleFollowSubSector={(sub) => void handleToggleFollowSubSector(sub)}
         onOpenCompany={(slug) => void handleOpenReaderCompany(slug)}
         onJumpToCompanies={(domainName) => handleJumpToCompanies(domainName)}
+      />
+
+      {/* Global ⌘K Quick Search Command Palette */}
+      <GlobalCommandPalette
+        open={globalSearchOpen}
+        companies={bootstrap?.companies ?? publicHome?.teaserCompanies ?? []}
+        isActiveMember={isActiveMember}
+        weeklySampleSlug={publicHome?.weeklySample?.slug ?? null}
+        onClose={() => setGlobalSearchOpen(false)}
+        onSelectCompany={(slug) => void handleOpenReaderCompany(slug)}
+        onSelectSubSector={(subSector, macroDomain) =>
+          handleJumpToCompaniesWithPreset({ subSector, domain: macroDomain })
+        }
+        onSelectInvestor={(investor) => handleJumpToCompaniesWithPreset({ investor })}
       />
     </div>
   );

@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell, Bookmark, Check, CheckCheck, FileText, MessageSquare, Plus, Trash2 } from 'lucide-react';
+import { Bell, Bookmark, Check, CheckCheck, Copy, FileText, MessageSquare, Plus, Trash2 } from 'lucide-react';
 import { computeCompositeScore } from '../lib/companyMetrics';
 import { commentsApi, userNotesApi } from '../lib/apiClient';
+import { copyTextToClipboard } from '../lib/dossierShare';
+import { formatWeeklyResearchDigestMarkdown } from '../lib/readerEnhancements';
 import { SUB_SECTORS } from '../lib/vcTaxonomy';
 import type {
   CompanyAnnotation,
@@ -30,6 +32,7 @@ interface ReaderMeViewProps {
   onMarkAllMailsRead: () => void;
   onUpdateAlertRules: (rules: UserAlertRule[]) => void;
   onJumpToCompanies: () => void;
+  userDisplayName?: string;
 }
 
 type MeSubTab = 'follow' | 'work' | 'mail' | 'alert';
@@ -50,6 +53,7 @@ export const ReaderMeView: React.FC<ReaderMeViewProps> = ({
   onMarkAllMailsRead,
   onUpdateAlertRules,
   onJumpToCompanies,
+  userDisplayName = 'Starter Race 会员',
 }) => {
   const [subTab, setSubTab] = useState<MeSubTab>(initialSubTab || 'follow');
   const [newRuleName, setNewRuleName] = useState('');
@@ -57,6 +61,7 @@ export const ReaderMeView: React.FC<ReaderMeViewProps> = ({
   const [myNotes, setMyNotes] = useState<CompanyAnnotation[]>([]);
   const [notesLoading, setNotesLoading] = useState(false);
   const [noteFilter, setNoteFilter] = useState<'ALL' | 'HIGHLIGHT' | 'COMMENT'>('ALL');
+  const [digestCopied, setDigestCopied] = useState(false);
   const rules = alertRules;
 
   const loadMyNotes = useCallback(async () => {
@@ -204,16 +209,53 @@ export const ReaderMeView: React.FC<ReaderMeViewProps> = ({
     setNewRuleName('');
   };
 
+  const handleExportWeeklyDigest = async () => {
+    const md = formatWeeklyResearchDigestMarkdown({
+      userDisplayName,
+      followedCompanies,
+      recentSignals: alertHits,
+      notes: myNotes,
+    });
+    await copyTextToClipboard(md);
+    setDigestCopied(true);
+    setTimeout(() => setDigestCopied(false), 2400);
+  };
+
   return (
     <div className="max-w-[1160px] mx-auto px-4 sm:px-6 pt-8 pb-14 space-y-6">
-      <div>
-        <hr className="rule-red" />
-        <h1 className="font-editorial text-[34px] sm:text-[40px] font-bold leading-tight text-[#121212]">
-          我的
-        </h1>
-        <p className="font-editorial text-[16.5px] text-[#3f3f3f] mt-1.5">
-          关注的公司、个人研究工作台、站内信与实时预警，一页收拢。
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <hr className="rule-red" />
+          <h1 className="font-editorial text-[34px] sm:text-[40px] font-bold leading-tight text-[#121212]">
+            我的
+          </h1>
+          <p className="font-editorial text-[16.5px] text-[#3f3f3f] mt-1.5">
+            关注的公司、个人研究工作台、站内信与实时预警，一页收拢。
+          </p>
+        </div>
+
+        <button
+          type="button"
+          data-testid="export-weekly-digest-btn"
+          onClick={() => void handleExportWeeklyDigest()}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold border transition-colors shrink-0 cursor-pointer ${
+            digestCopied
+              ? 'bg-[#0f6e6a] border-[#0f6e6a] text-white'
+              : 'bg-white border-[#121212] text-[#121212] hover:bg-[#121212] hover:text-white'
+          }`}
+        >
+          {digestCopied ? (
+            <>
+              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>已复制本周投研周报 (Markdown)</span>
+            </>
+          ) : (
+            <>
+              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>一键导出本周投研周报 (MD)</span>
+            </>
+          )}
+        </button>
       </div>
 
       {/* Subtabs (PR #11: 我的关注 / 工作台 / 站内信 / 站内预警) */}

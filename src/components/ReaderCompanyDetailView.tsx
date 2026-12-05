@@ -9,6 +9,7 @@ import {
   Check,
   CheckCircle2,
   Coins,
+  Copy,
   Cpu,
   Download,
   ExternalLink,
@@ -17,10 +18,12 @@ import {
   GitBranch,
   Globe2,
   Highlighter,
+  ListOrdered,
   Lock,
   MessageSquare,
   Newspaper,
   PlusCircle,
+  Scale,
   Send,
   Share2,
   ShieldCheck,
@@ -56,6 +59,11 @@ import {
   DEEP_REPORT_UNLOCK_COST,
   hasUnlimitedDeepReportAccess,
 } from '../lib/pointsRules';
+import {
+  formatCompanyBriefMarkdown,
+  formatVerbatimQuoteCitation,
+  selectDirectPeers,
+} from '../lib/readerEnhancements';
 import {
   AnnotatableText,
   AnnotationHoverPopover,
@@ -103,6 +111,8 @@ interface ReaderCompanyDetailViewProps {
   onStartAdminRag: (query: string, companySlug: string) => void;
   onStartAdminCollect: (companySlug: string, topic?: string) => void;
   onMessageAuthor: (peerName: string, peerBadge: string, subject: string) => void;
+  onComparePeers?: (slugs: string[]) => void;
+  onOpenPricing?: () => void;
 }
 
 type DetailTab = 'overview' | 'research' | 'industry' | 'opps' | 'trust' | 'discuss';
@@ -230,11 +240,18 @@ export const ReaderCompanyDetailView: React.FC<ReaderCompanyDetailViewProps> = (
   onStartAdminRag,
   onStartAdminCollect,
   onMessageAuthor,
+  onComparePeers,
+  onOpenPricing,
 }) => {
   const { locale, t } = useLocale();
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
   const [researchSubView, setResearchSubView] = useState<DeepResearchSubView>('all');
+  const [briefCopied, setBriefCopied] = useState(false);
+  const [copiedClaimId, setCopiedClaimId] = useState<string | null>(null);
   const articleRef = useRef<HTMLElement | null>(null);
+  const isMemberUser = Boolean(
+    currentUser && (currentUser.role === 'ADMIN' || currentUser.membershipTier === 'MEMBER'),
+  );
 
   // Dynamic Open Graph, Twitter Card, Canonical URL & Schema.org JSON-LD for company teardown SEO
   useEffect(() => {
@@ -350,6 +367,13 @@ export const ReaderCompanyDetailView: React.FC<ReaderCompanyDetailViewProps> = (
       shareTimerRef.current = null;
     }
     if (!companySlug) return;
+    if (!isMemberUser) {
+      setAnnotations([]);
+      setTopics([]);
+      setBps([]);
+      setScienceLoading(false);
+      return;
+    }
 
     let cancelled = false;
     setScienceLoading(true);
@@ -392,7 +416,48 @@ export const ReaderCompanyDetailView: React.FC<ReaderCompanyDetailViewProps> = (
     return () => {
       cancelled = true;
     };
-  }, [companySlug]);
+  }, [companySlug, isMemberUser]);
+
+  const directPeers = useMemo(() => {
+    if (!dossier) return [];
+    return selectDirectPeers(
+      dossier.company.slug,
+      dossier.subSector,
+      dossier.macroDomain,
+      allCompanies,
+      3,
+    );
+  }, [dossier, allCompanies]);
+
+  const handleCopyBriefMarkdown = async () => {
+    if (!dossier) return;
+    const md = formatCompanyBriefMarkdown(dossier);
+    await copyTextToClipboard(md);
+    setBriefCopied(true);
+    setTimeout(() => setBriefCopied(false), 2200);
+  };
+
+  const handleCopyClaimCitation = async (cl: {
+    id: string;
+    claimText: string;
+    quoteVerbatim?: string;
+    sourceTitle?: string;
+    sourceUrl?: string;
+    publishedAt?: string;
+  }) => {
+    if (!dossier) return;
+    const text = formatVerbatimQuoteCitation({
+      companyName: dossier.company.name,
+      claimText: cl.claimText,
+      quoteVerbatim: cl.quoteVerbatim,
+      sourceTitle: cl.sourceTitle,
+      sourceUrl: cl.sourceUrl,
+      date: cl.publishedAt?.slice(0, 10),
+    });
+    await copyTextToClipboard(text);
+    setCopiedClaimId(cl.id);
+    setTimeout(() => setCopiedClaimId((cur) => (cur === cl.id ? null : cur)), 2000);
+  };
 
   const handleSubmitDdRequest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1160,6 +1225,35 @@ export const ReaderCompanyDetailView: React.FC<ReaderCompanyDetailViewProps> = (
         onMouseUp={handleArticleMouseUp}
         className="border border-[#121212] rounded-[2px] bg-white overflow-hidden"
       >
+        {/* Guest Weekly Open Sample Banner */}
+        {dossier.isGuestWeeklySample && !isMemberUser && (
+          <div
+            data-testid="guest-sample-detail-banner"
+            className="px-6 py-3 bg-[#0f6e6a] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+          >
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-data font-bold uppercase tracking-wider px-1.5 py-0.5 bg-white text-[#0f6e6a]">
+                {t(`本周免费全解样板 · ${dossier.weeklySampleWeekKey || ''}`, `WEEKLY OPEN SAMPLE`)}
+              </span>
+              <span>
+                {t(
+                  '您正在免登录体验完整逐字证据与 10 段深度拆解；开通会员即可解锁全库 4,200+ 家硬科技公司与对比矩阵。',
+                  'You are previewing the full weekly sample dossier. Activate membership to unlock all 4,200+ dossiers & comparison matrix.',
+                )}
+              </span>
+            </div>
+            {onOpenPricing && (
+              <button
+                type="button"
+                onClick={onOpenPricing}
+                className="shrink-0 px-3 py-1 font-bold bg-white text-[#121212] hover:bg-[#ffeceb] hover:text-[#e3120b] transition-colors cursor-pointer"
+              >
+                {t('开通会员解锁全站 →', 'Unlock Full Access →')}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Header */}
         <header className="px-6 py-5 border-b border-[#dcd8cf] bg-[#f7f5f0] flex flex-col md:flex-row md:items-start justify-between gap-5">
           <div className="space-y-2.5 max-w-[740px]">
@@ -1239,6 +1333,46 @@ export const ReaderCompanyDetailView: React.FC<ReaderCompanyDetailViewProps> = (
             </div>
 
             <div className="flex items-center gap-2 flex-wrap justify-end">
+              <button
+                type="button"
+                data-testid="export-company-brief-btn"
+                onClick={() => void handleCopyBriefMarkdown()}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
+                  briefCopied
+                    ? 'bg-[#ebf5f4] border-[#0f6e6a] text-[#0f6e6a]'
+                    : 'bg-white border-[#121212] text-[#121212] hover:bg-[#121212] hover:text-white'
+                }`}
+              >
+                {briefCopied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('已复制简报', 'Copied Brief')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('导出简报 MD', 'Copy Brief')}</span>
+                  </>
+                )}
+              </button>
+
+              {onComparePeers && isMemberUser && (
+                <button
+                  type="button"
+                  data-testid="detail-compare-btn"
+                  onClick={() =>
+                    onComparePeers([
+                      company.slug,
+                      ...directPeers.slice(0, 2).map((p) => p.slug),
+                    ])
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border border-[#0f6e6a] text-[#0f6e6a] bg-white hover:bg-[#0f6e6a] hover:text-white transition-colors cursor-pointer"
+                >
+                  <Scale className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('同赛道对比', 'Compare Peers')}</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 data-testid="share-dossier-btn"
@@ -2179,6 +2313,24 @@ export const ReaderCompanyDetailView: React.FC<ReaderCompanyDetailViewProps> = (
                           </span>
                         )}
                         <div className="ml-auto flex items-center gap-3">
+                          <button
+                            type="button"
+                            data-testid={`copy-citation-${cl.id}`}
+                            onClick={() => void handleCopyClaimCitation(cl)}
+                            className="inline-flex items-center gap-1 font-semibold text-[#555] hover:text-[#121212] cursor-pointer"
+                          >
+                            {copiedClaimId === cl.id ? (
+                              <>
+                                <Check className="w-3 h-3 text-[#0f6e6a]" aria-hidden="true" />
+                                <span className="text-[#0f6e6a]">{t('已复制引文', 'Cited')}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" aria-hidden="true" />
+                                <span>{t('复制引文', 'Cite')}</span>
+                              </>
+                            )}
+                          </button>
                           <BlockAnnotationTag
                             anchorId={anchorId}
                             anchorLabel={anchorLabel}
@@ -2271,6 +2423,7 @@ export const ReaderCompanyDetailView: React.FC<ReaderCompanyDetailViewProps> = (
               <BrokerageKnowledgeSection
                 dossier={dossier}
                 allCompanies={allCompanies}
+                canFetchLive={isMemberUser}
                 onOpenIndustryReport={onOpenIndustryReport}
               />
             )}
@@ -2336,6 +2489,35 @@ export const ReaderCompanyDetailView: React.FC<ReaderCompanyDetailViewProps> = (
                       </div>
                     )}
 
+                    {/* 10-Section Outline TOC Jump Bar */}
+                    {article.sections.length > 1 && (
+                      <nav
+                        data-testid="deep-research-toc"
+                        aria-label={t('深度研究章节目录', 'Deep research table of contents')}
+                        className="p-3.5 bg-[#faf9f6] border border-[#dcd8cf] space-y-2"
+                      >
+                        <div className="flex items-center gap-1.5 text-[11px] font-data font-bold uppercase tracking-wider text-[#666]">
+                          <ListOrdered className="w-3.5 h-3.5 text-[#e3120b]" aria-hidden="true" />
+                          <span>{t(`章节目录速达 (${article.sections.length} 段)`, `Outline Jump (${article.sections.length} Sections)`)}</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {article.sections.map((sec) => {
+                            const secTitle = SECTION_TITLES[sec.key] || `${sec.no}. ${sec.key}`;
+                            return (
+                              <a
+                                key={sec.key}
+                                href={`#teardown-sec-${sec.key}`}
+                                data-testid={`toc-link-${sec.key}`}
+                                className="px-2 py-1 text-[11.5px] font-medium bg-white border border-[#dcd8cf] text-[#222] hover:border-[#e3120b] hover:text-[#e3120b] transition-colors"
+                              >
+                                {secTitle}
+                              </a>
+                            );
+                          })}
+                        </div>
+                      </nav>
+                    )}
+
                     <div className="space-y-6">
                       {article.sections.map((sec) => {
                         const secTitle = SECTION_TITLES[sec.key] || `${sec.no}. ${sec.key}`;
@@ -2343,6 +2525,7 @@ export const ReaderCompanyDetailView: React.FC<ReaderCompanyDetailViewProps> = (
                         return (
                           <section
                             key={sec.key}
+                            id={`teardown-sec-${sec.key}`}
                             data-anchor-id={anchorId}
                             data-anchor-label={secTitle}
                             className="space-y-2"
@@ -3178,6 +3361,75 @@ export const ReaderCompanyDetailView: React.FC<ReaderCompanyDetailViewProps> = (
             onTopicsChange={setTopics}
             onMessageAuthor={onMessageAuthor}
           />
+        )}
+
+        {/* Bottom Direct Peer Top-3 Band & Instant Comparison Matrix Launcher */}
+        {directPeers.length > 0 && isMemberUser && (
+          <section
+            data-testid="direct-peers-compare-band"
+            className="px-6 py-5 bg-white border-t-2 border-[#121212] space-y-3"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="font-data text-[10.5px] font-bold uppercase tracking-wider text-[#0f6e6a]">
+                  {t('同细分赛道直接对标 · PEER RADAR', 'SAME SUB-SECTOR PEER RADAR')}
+                </p>
+                <h3 className="font-editorial text-[18px] font-bold text-[#121212]">
+                  {t(`与 ${displayName} 同处「${dossier.subSector}」的高分标的`, `Top Peers in ${dossier.subSector}`)}
+                </h3>
+              </div>
+              {onComparePeers && (
+                <button
+                  type="button"
+                  data-testid="compare-with-peers-btn"
+                  onClick={() =>
+                    onComparePeers([
+                      company.slug,
+                      ...directPeers.slice(0, 3).map((p) => p.slug),
+                    ])
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-[#121212] text-white hover:bg-[#e3120b] transition-colors shrink-0 cursor-pointer"
+                >
+                  <Scale className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {t(
+                      `一键拉起 ${Math.min(4, 1 + directPeers.length)} 家横向对标矩阵 →`,
+                      `Launch ${Math.min(4, 1 + directPeers.length)}-Way Compare Matrix →`,
+                    )}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {directPeers.map((peer) => (
+                <button
+                  key={peer.slug}
+                  type="button"
+                  onClick={() => onOpenCompany(peer.slug)}
+                  className="p-3.5 text-left bg-[#faf9f6] border border-[#dcd8cf] hover:border-[#e3120b] transition-colors cursor-pointer space-y-1.5"
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-editorial text-[16px] font-bold text-[#121212] truncate">
+                      {getCountryFlag(peer.country)} {peer.name}
+                    </span>
+                    <span className="font-data text-xs font-bold text-[#e3120b] shrink-0">
+                      {peer.avgScore ?? 75}分
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-[#444] line-clamp-2 leading-relaxed">
+                    {peer.oneLiner}
+                  </p>
+                  <div className="flex items-center justify-between text-[11px] font-data text-[#6f6f6f] pt-1 border-t border-[#e5e1d8]">
+                    <span>{formatCleanRound(peer.fundingRound, locale)}</span>
+                    <span>
+                      {peer.claimCount} 论断 · {peer.signalCount} 信号
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
         )}
 
         {/* Bottom quick CTA strip to jump into Discussion Forum when reading other tabs */}

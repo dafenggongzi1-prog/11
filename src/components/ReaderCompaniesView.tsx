@@ -1,5 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookmarkPlus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  LayoutList,
+  Scale,
+  Search,
+  Table2,
+  X,
+} from 'lucide-react';
+import {
+  MAX_COMPARE_COMPANIES,
+  buildCompanyComparisonMatrix,
+  toggleCompareSlug,
+} from '../lib/companyCompare';
 import { computeCompositeScore, formatUsd } from '../lib/companyMetrics';
 import {
   formatCleanRound,
@@ -14,13 +31,33 @@ import {
   formatVerificationTierLabel,
   useLocale,
 } from '../lib/i18n';
+import {
+  deleteFilterView,
+  formatComparisonCsv,
+  formatComparisonMarkdown,
+  loadSavedFilterViews,
+  saveFilterView,
+  type SavedCompanyFilterView,
+} from '../lib/readerEnhancements';
 import type { AiCategory, KnowledgeCompanyNode, VerificationTier } from '../types/starace';
+
+export interface CompaniesInitialPreset {
+  domain?: string;
+  subSector?: string;
+  investor?: string;
+  only2026?: boolean;
+  onlyPreSeriesC?: boolean;
+  sortBy?: 'score' | 'recent' | 'claims' | 'bm' | 'signals';
+  compareSlugs?: string[];
+  openCompare?: boolean;
+}
 
 interface ReaderCompaniesViewProps {
   domains: Array<{ id: string; name: string; companyCount: number }>;
   companies: KnowledgeCompanyNode[];
   followedSlugs: Set<string>;
   initialDomain?: string;
+  initialPreset?: CompaniesInitialPreset | null;
   onToggleFollow: (slug: string) => void;
   onOpenCompany: (slug: string) => void;
 }
@@ -56,23 +93,139 @@ export const ReaderCompaniesView: React.FC<ReaderCompaniesViewProps> = ({
   companies,
   followedSlugs,
   initialDomain,
+  initialPreset,
   onToggleFollow,
   onOpenCompany,
 }) => {
   const { locale, t } = useLocale();
-  const [selectedDomain, setSelectedDomain] = useState<string>(initialDomain || 'ALL');
-  const [subSectorFilter, setSubSectorFilter] = useState<string>('ALL');
+  const [selectedDomain, setSelectedDomain] = useState<string>(
+    initialPreset?.domain || initialDomain || 'ALL',
+  );
+  const [subSectorFilter, setSubSectorFilter] = useState<string>(initialPreset?.subSector || 'ALL');
   const [onlyFollowed, setOnlyFollowed] = useState(false);
-  const [only2026, setOnly2026] = useState(false);
-  const [onlyPreSeriesC, setOnlyPreSeriesC] = useState(false);
+  const [only2026, setOnly2026] = useState(Boolean(initialPreset?.only2026));
+  const [onlyPreSeriesC, setOnlyPreSeriesC] = useState(Boolean(initialPreset?.onlyPreSeriesC));
   const [aiCategoryFilter, setAiCategoryFilter] = useState<'ALL' | AiCategory>('ALL');
   const [countryFilter, setCountryFilter] = useState<string>('ALL');
   const [roundFilter, setRoundFilter] = useState<RoundFilter>('ALL');
-  const [vcFilter, setVcFilter] = useState<string>('ALL');
+  const [vcFilter, setVcFilter] = useState<string>(initialPreset?.investor || 'ALL');
   const [tierFilter, setTierFilter] = useState<'ALL' | VerificationTier>('ALL');
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<SortKey>('score');
+  const [sortBy, setSortBy] = useState<SortKey>(initialPreset?.sortBy || 'score');
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [viewMode, setViewMode] = useState<'editorial' | 'table'>('editorial');
+  const [compareSlugs, setCompareSlugs] = useState<string[]>(
+    initialPreset?.compareSlugs ? initialPreset.compareSlugs.slice(0, MAX_COMPARE_COMPANIES) : [],
+  );
+  const [compareOpen, setCompareOpen] = useState(
+    Boolean(initialPreset?.openCompare && (initialPreset?.compareSlugs?.length ?? 0) >= 2),
+  );
+  const [compareCopied, setCompareCopied] = useState(false);
+  const [savedViews, setSavedViews] = useState<SavedCompanyFilterView[]>(() => loadSavedFilterViews());
+  const [savingViewOpen, setSavingViewOpen] = useState(false);
+  const [newViewName, setNewViewName] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleSaveCurrentView = () => {
+    const label = newViewName.trim();
+    if (!label) return;
+    const next = saveFilterView(label, {
+      query: search,
+      domain: selectedDomain,
+      subSector: subSectorFilter,
+      region: countryFilter,
+      aiCategory: aiCategoryFilter,
+      round: roundFilter,
+      investor: vcFilter,
+      sortBy,
+      onlyFollowed,
+      only2026,
+      onlyPreSeriesC,
+    });
+    setSavedViews(next);
+    setNewViewName('');
+    setSavingViewOpen(false);
+  };
+
+  const handleApplySavedView = (view: SavedCompanyFilterView) => {
+    setSearch(view.filters.query || '');
+    setSelectedDomain(view.filters.domain || 'ALL');
+    setSubSectorFilter(view.filters.subSector || 'ALL');
+    setCountryFilter(view.filters.region || 'ALL');
+    setAiCategoryFilter((view.filters.aiCategory as 'ALL' | AiCategory) || 'ALL');
+    setRoundFilter((view.filters.round as RoundFilter) || 'ALL');
+    setVcFilter(view.filters.investor || 'ALL');
+    setSortBy(view.filters.sortBy || 'score');
+    setOnlyFollowed(Boolean(view.filters.onlyFollowed));
+    setOnly2026(Boolean(view.filters.only2026));
+    setOnlyPreSeriesC(Boolean(view.filters.onlyPreSeriesC));
+    setCurrentPage(1);
+  };
+
+  const handleDeleteSavedView = (id: string) => {
+    setSavedViews(deleteFilterView(id));
+  };
+
+  const handleCopyCompareMarkdown = async () => {
+    const md = formatComparisonMarkdown(comparisonMatrix, locale);
+    if (!md) return;
+    try {
+      await navigator.clipboard.writeText(md);
+    } catch {
+      // Fallback copy
+      const ta = document.createElement('textarea');
+      ta.value = md;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCompareCopied(true);
+    setTimeout(() => setCompareCopied(false), 2200);
+  };
+
+  const handleDownloadCompareCsv = () => {
+    const csv = formatComparisonCsv(comparisonMatrix);
+    if (!csv) return;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `starter-race-compare-${comparisonMatrix.rows.map((r) => r.slug).join('-')}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+        ev.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (ev.key === 'Escape' && compareOpen) {
+        setCompareOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [compareOpen]);
+
+  const comparedCompanies = useMemo(() => {
+    const bySlug = new Map(companies.map((c) => [c.slug, c]));
+    return compareSlugs
+      .map((s) => bySlug.get(s))
+      .filter((c): c is KnowledgeCompanyNode => Boolean(c));
+  }, [companies, compareSlugs]);
+
+  const comparisonMatrix = useMemo(
+    () => buildCompanyComparisonMatrix(comparedCompanies),
+    [comparedCompanies],
+  );
+
+  const handleToggleCompare = (slug: string) => {
+    setCompareSlugs((prev) => toggleCompareSlug(prev, slug, MAX_COMPARE_COMPANIES));
+  };
 
   const subSectorOptions = useMemo(() => {
     const counts = new Map<string, number>();
@@ -268,12 +421,13 @@ export const ReaderCompaniesView: React.FC<ReaderCompaniesViewProps> = ({
               aria-hidden="true"
             />
             <input
+              ref={searchInputRef}
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t(
-                '按公司名、国家代码、轮次、赛道或业务关键字筛选…',
-                'Filter by company, country, round, sector, or keyword…',
+                '按公司名、国家代码、轮次、赛道或业务关键字筛选（按 / 快速聚焦）…',
+                'Filter by company, country, round, sector, or keyword (press / to focus)…',
               )}
               aria-label={t('筛选公司列表', 'Filter companies')}
               className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-[#121212] rounded-[3px] focus:outline-2 focus:outline-[#e3120b]"
@@ -528,6 +682,90 @@ export const ReaderCompaniesView: React.FC<ReaderCompaniesViewProps> = ({
         )}
       </div>
 
+      {/* Saved Filter Views Strip */}
+      <div
+        data-testid="saved-views-bar"
+        className="flex items-center justify-between gap-2 flex-wrap border-t border-b border-[#e5e1d8] bg-[#faf9f6] px-3 py-2 text-xs"
+      >
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-data text-[11px] font-bold uppercase tracking-wider text-[#6f6f6f]">
+            {t('已存筛选视图', 'Saved Views')}
+          </span>
+          {savedViews.length === 0 && !savingViewOpen && (
+            <span className="text-[11.5px] text-[#888]">
+              {t('可把常用赛道 + 轮次 + VC 组合存为一键视图', 'Save frequent track + round + VC filters')}
+            </span>
+          )}
+          {savedViews.map((v) => (
+            <span
+              key={v.id}
+              data-testid={`saved-view-chip-${v.name}`}
+              className="inline-flex items-center gap-1 border border-[#121212] bg-white text-[#121212]"
+            >
+              <button
+                type="button"
+                onClick={() => handleApplySavedView(v)}
+                className="px-2 py-0.5 text-[11.5px] font-semibold hover:text-[#e3120b] cursor-pointer"
+              >
+                {v.name}
+              </button>
+              <button
+                type="button"
+                aria-label={t(`删除视图 ${v.name}`, `Delete view ${v.name}`)}
+                onClick={() => handleDeleteSavedView(v.id)}
+                className="px-1 py-0.5 text-[#888] hover:text-[#e3120b] border-l border-[#e5e1d8] cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {savingViewOpen ? (
+            <div className="inline-flex items-center gap-1.5">
+              <input
+                type="text"
+                value={newViewName}
+                onChange={(e) => setNewViewName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSaveCurrentView();
+                  if (e.key === 'Escape') setSavingViewOpen(false);
+                }}
+                data-testid="saved-view-name-input"
+                placeholder={t('例如：2026红杉A轮前', 'e.g. 2026 Sequoia Early')}
+                className="px-2 py-1 text-xs border border-[#121212] bg-white w-40 outline-none"
+              />
+              <button
+                type="button"
+                data-testid="confirm-save-view-btn"
+                onClick={handleSaveCurrentView}
+                className="px-2.5 py-1 text-[11.5px] font-bold bg-[#121212] text-white hover:bg-[#e3120b] cursor-pointer"
+              >
+                {t('保存', 'Save')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSavingViewOpen(false)}
+                className="px-1.5 py-1 text-[11.5px] text-[#666] cursor-pointer"
+              >
+                {t('取消', 'Cancel')}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              data-testid="open-save-view-btn"
+              onClick={() => setSavingViewOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-semibold border border-[#121212] bg-white text-[#121212] hover:bg-[#121212] hover:text-white transition-colors cursor-pointer"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t('保存当前筛选', 'Save Filter View')}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="flex items-center justify-between gap-3 flex-wrap text-[13px] text-[#6f6f6f]">
         <p>
           {t('共匹配', 'Matched')}{' '}
@@ -543,35 +781,178 @@ export const ReaderCompaniesView: React.FC<ReaderCompaniesViewProps> = ({
             )}
           </span>
         </p>
-        {(aiCategoryFilter !== 'ALL' ||
-          countryFilter !== 'ALL' ||
-          roundFilter !== 'ALL' ||
-          vcFilter !== 'ALL' ||
-          tierFilter !== 'ALL' ||
-          selectedDomain !== 'ALL' ||
-          subSectorFilter !== 'ALL' ||
-          onlyFollowed ||
-          only2026 ||
-          onlyPreSeriesC ||
-          search.trim()) && (
-          <button
-            type="button"
-            onClick={resetAllFilters}
-            className="text-xs font-semibold text-[#e3120b] hover:underline cursor-pointer"
+        <div className="flex items-center gap-3">
+          {(aiCategoryFilter !== 'ALL' ||
+            countryFilter !== 'ALL' ||
+            roundFilter !== 'ALL' ||
+            vcFilter !== 'ALL' ||
+            tierFilter !== 'ALL' ||
+            selectedDomain !== 'ALL' ||
+            subSectorFilter !== 'ALL' ||
+            onlyFollowed ||
+            only2026 ||
+            onlyPreSeriesC ||
+            search.trim()) && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="text-xs font-semibold text-[#e3120b] hover:underline cursor-pointer"
+            >
+              {t('重置全部筛选', 'Reset all filters')}
+            </button>
+          )}
+
+          {/* Editorial vs Dense Research Table Toggle */}
+          <div
+            data-testid="companies-view-mode-toggle"
+            role="group"
+            aria-label={t('切换展示密度', 'Toggle display density')}
+            className="hidden md:inline-flex border border-[#121212] bg-white"
           >
-            {t('重置全部筛选', 'Reset all filters')}
-          </button>
-        )}
+            <button
+              type="button"
+              data-testid="view-mode-editorial"
+              aria-pressed={viewMode === 'editorial'}
+              onClick={() => setViewMode('editorial')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-semibold cursor-pointer transition-colors ${
+                viewMode === 'editorial'
+                  ? 'bg-[#121212] text-white'
+                  : 'text-[#444] hover:text-[#121212]'
+              }`}
+            >
+              <LayoutList className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t('报刊卡片', 'Editorial')}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="view-mode-table"
+              aria-pressed={viewMode === 'table'}
+              onClick={() => setViewMode('table')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-semibold border-l border-[#121212] cursor-pointer transition-colors ${
+                viewMode === 'table'
+                  ? 'bg-[#121212] text-white'
+                  : 'text-[#444] hover:text-[#121212]'
+              }`}
+            >
+              <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t('投研高密表', 'IC Table')}</span>
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Economist Editorial Multi-Column Table (Clean: No Evidence Coverage / Comparables Count) */}
+      {/* Dense IC-Screening Table View OR Economist Editorial Multi-Column List */}
+      {viewMode === 'table' ? (
+        <div
+          data-testid="companies-dense-table"
+          className="overflow-x-auto border-t-2 border-b border-[#121212]"
+        >
+          <table className="w-full text-left border-collapse text-[12.5px]">
+            <thead>
+              <tr className="bg-[#f7f5f0] border-b border-[#121212] text-[11px] font-bold uppercase tracking-wider text-[#555]">
+                <th className="py-2.5 px-3 min-w-[200px]">{t('公司', 'Company')}</th>
+                <th className="py-2.5 px-2.5 text-right">{t('综合分', 'Score')}</th>
+                <th className="py-2.5 px-3 min-w-[155px]">{t('细分赛道', 'Sub-Sector')}</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">{t('轮次 / 融资额', 'Round / Amount')}</th>
+                <th className="py-2.5 px-3 min-w-[160px]">{t('核心投资方', 'Key VCs')}</th>
+                <th className="py-2.5 px-2.5 text-right whitespace-nowrap">{t('论断 / 信号', 'Claims / Sig')}</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">{t('操作', 'Action')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e4dfd5]">
+              {paginatedCompanies.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-sm text-[#6f6f6f]">
+                    {t('当前筛选条件下暂无公司记录。', 'No companies match the current filters.')}
+                  </td>
+                </tr>
+              ) : (
+                paginatedCompanies.map((c) => {
+                  const score = computeCompositeScore(c);
+                  const followed = followedSlugs.has(c.slug);
+                  const inCompare = compareSlugs.includes(c.slug);
+                  const displayName = formatCompanyDisplayName(c.name, c.country, c.slug);
+                  const cleanRound = formatCleanRound(c.fundingRound, locale);
+                  const investors = (c.investors || []).filter((x) => x && x !== '待核验投资方');
+                  return (
+                    <tr
+                      key={c.slug}
+                      className="bg-white hover:bg-[#f7f5f0] transition-colors"
+                    >
+                      <td className="py-2.5 px-3">
+                        <button
+                          type="button"
+                          onClick={() => onOpenCompany(c.slug)}
+                          className="font-semibold text-[#121212] hover:text-[#e3120b] text-left cursor-pointer"
+                        >
+                          {getCountryFlag(c.country)} {displayName}
+                        </button>
+                        <p className="text-[11px] text-[#666] line-clamp-1 max-w-[280px]">
+                          {c.oneLiner}
+                        </p>
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right font-data tabular-nums font-bold text-[#e3120b]">
+                        {score}
+                      </td>
+                      <td className="py-2.5 px-3 text-[12px] text-[#333]">
+                        {formatSubSectorLabel(c.subSector, locale)}
+                      </td>
+                      <td className="py-2.5 px-3 font-data tabular-nums whitespace-nowrap text-[#222]">
+                        <span>{cleanRound}</span>
+                        {c.fundingAmountUsd ? (
+                          <span className="ml-1.5 text-[#0f6e6a] font-semibold">
+                            {formatUsd(c.fundingAmountUsd)}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="py-2.5 px-3 text-[11.5px] text-[#444]">
+                        {investors.length > 0 ? investors.slice(0, 2).join(' · ') : '—'}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right font-data tabular-nums text-[#555] whitespace-nowrap">
+                        {c.claimCount} / {c.signalCount}
+                      </td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onToggleFollow(c.slug)}
+                            className={`px-2 py-0.5 text-[11px] font-semibold border cursor-pointer ${
+                              followed
+                                ? 'bg-[#e3120b] border-[#e3120b] text-white'
+                                : 'bg-white border-[#121212] text-[#121212] hover:border-[#e3120b]'
+                            }`}
+                          >
+                            {followed ? t('已关注', 'Following') : t('关注', 'Follow')}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`compare-toggle-${c.slug}`}
+                            onClick={() => handleToggleCompare(c.slug)}
+                            className={`px-2 py-0.5 text-[11px] font-semibold border cursor-pointer ${
+                              inCompare
+                                ? 'bg-[#121212] border-[#121212] text-white'
+                                : 'bg-[#f7f5f0] border-[#b8b4aa] text-[#333] hover:border-[#121212]'
+                            }`}
+                          >
+                            {inCompare ? t('已选', 'Added') : t('对比', 'VS')}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
       <div className="border-t-2 border-[#121212]">
-        <div className="hidden md:grid grid-cols-[minmax(260px,2.2fr)_78px_minmax(150px,1fr)_minmax(130px,0.95fr)_90px_32px] gap-3 px-2.5 py-2.5 text-[12px] font-bold tracking-wider text-[#6f6f6f] border-b border-[#dcd8cf]">
+        <div className="hidden md:grid grid-cols-[minmax(250px,2.1fr)_74px_minmax(145px,1fr)_minmax(125px,0.9fr)_148px_28px] gap-3 px-2.5 py-2.5 text-[12px] font-bold tracking-wider text-[#6f6f6f] border-b border-[#dcd8cf]">
           <div>{t('公司与业务定位', 'Company & Positioning')}</div>
           <div className="text-center">{t('评分', 'Score')}</div>
           <div>{t('细分赛道 / 形态', 'Sector & Type')}</div>
           <div>{t('国家 / 轮次', 'Country & Round')}</div>
-          <div className="text-center">{t('关注', 'Follow')}</div>
+          <div className="text-center">{t('关注 / 对标', 'Track / Compare')}</div>
           <div />
         </div>
 
@@ -584,6 +965,7 @@ export const ReaderCompaniesView: React.FC<ReaderCompaniesViewProps> = ({
             paginatedCompanies.map((c) => {
               const score = computeCompositeScore(c);
               const followed = followedSlugs.has(c.slug);
+              const inCompare = compareSlugs.includes(c.slug);
               const isDraft = c.verificationTier === 'UNVERIFIED_DRAFT';
               const aiCat = c.aiCategory || 'AI_SOFTWARE';
               const displayName = formatCompanyDisplayName(c.name, c.country, c.slug);
@@ -594,7 +976,7 @@ export const ReaderCompaniesView: React.FC<ReaderCompaniesViewProps> = ({
               return (
                 <div
                   key={c.slug}
-                  className="grid grid-cols-1 md:grid-cols-[minmax(260px,2.2fr)_78px_minmax(150px,1fr)_minmax(130px,0.95fr)_90px_32px] gap-2.5 md:gap-3 items-center px-2.5 py-3.5 bg-white hover:bg-[#f7f5f0] transition-colors"
+                  className="grid grid-cols-1 md:grid-cols-[minmax(250px,2.1fr)_74px_minmax(145px,1fr)_minmax(125px,0.9fr)_148px_28px] gap-2.5 md:gap-3 items-center px-2.5 py-3.5 bg-white hover:bg-[#f7f5f0] transition-colors"
                 >
                   {/* Name & one-liner + backing VC badges */}
                   <button
@@ -692,18 +1074,31 @@ export const ReaderCompaniesView: React.FC<ReaderCompaniesViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Follow toggle */}
-                  <div className="md:text-center">
+                  {/* Follow + Compare toggles */}
+                  <div className="flex items-center md:justify-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => onToggleFollow(c.slug)}
-                      className={`px-3 py-1 text-[12px] font-semibold rounded-full border transition-colors cursor-pointer ${
+                      className={`px-2.5 py-1 text-[11.5px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                         followed
                           ? 'bg-[#e3120b] border-[#e3120b] text-white'
                           : 'bg-white border-[#121212] text-[#121212] hover:border-[#e3120b] hover:text-[#e3120b]'
                       }`}
                     >
                       {followed ? t('已关注', 'Following') : t('+ 关注', '+ Follow')}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`compare-toggle-${c.slug}`}
+                      aria-label={t(`将 ${displayName} 加入横向对比`, `Compare ${displayName}`)}
+                      onClick={() => handleToggleCompare(c.slug)}
+                      className={`px-2 py-1 text-[11.5px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                        inCompare
+                          ? 'bg-[#131327] border-[#131327] text-white'
+                          : 'bg-[#f7f5f0] border-[#b8b4aa] text-[#3f3f3f] hover:border-[#121212] hover:text-[#121212]'
+                      }`}
+                    >
+                      {inCompare ? t('已选', 'Added') : t('对比', 'VS')}
                     </button>
                   </div>
 
@@ -722,6 +1117,7 @@ export const ReaderCompaniesView: React.FC<ReaderCompaniesViewProps> = ({
           )}
         </div>
       </div>
+      )}
 
       {/* Pagination Bar */}
       {totalPages > 1 && (
@@ -763,6 +1159,297 @@ export const ReaderCompaniesView: React.FC<ReaderCompaniesViewProps> = ({
               <span>{t('下一页', 'Next')}</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Sticky Side-by-Side Compare Tray */}
+      {comparedCompanies.length > 0 && (
+        <div
+          data-testid="company-compare-tray"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[min(94vw,860px)] bg-[#131327] text-white border border-[#121212] shadow-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#ff8d88] whitespace-nowrap">
+              <Scale className="w-3.5 h-3.5" />
+              <span>
+                {t(
+                  `横向对标栏 (${comparedCompanies.length}/${MAX_COMPARE_COMPANIES})`,
+                  `Compare (${comparedCompanies.length}/${MAX_COMPARE_COMPANIES})`,
+                )}
+              </span>
+            </span>
+            {comparedCompanies.map((c) => (
+              <span
+                key={c.slug}
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs bg-white/12 text-white border border-white/20"
+              >
+                <span className="truncate max-w-[140px]">
+                  {formatCompanyDisplayName(c.name, c.country, c.slug)}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`移除 ${c.name}`}
+                  onClick={() => handleToggleCompare(c.slug)}
+                  className="text-white/75 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setCompareSlugs([]);
+                setCompareOpen(false);
+              }}
+              className="px-2.5 py-1.5 text-xs text-white/80 hover:text-white underline underline-offset-4 cursor-pointer"
+            >
+              {t('清空', 'Clear')}
+            </button>
+            <button
+              type="button"
+              data-testid="open-compare-modal-btn"
+              disabled={comparedCompanies.length < 2}
+              onClick={() => setCompareOpen(true)}
+              className="px-3.5 py-1.5 text-xs font-bold bg-[#e3120b] text-white hover:bg-[#b80e08] disabled:opacity-45 cursor-pointer whitespace-nowrap"
+            >
+              {comparedCompanies.length < 2
+                ? t('再选 1 家即可对比', 'Pick 1 more to compare')
+                : t(`生成横向对标矩阵 (${comparedCompanies.length} 家)`, `Compare ${comparedCompanies.length} Startups`)}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Side-by-Side Comparison Matrix Modal */}
+      {compareOpen && comparisonMatrix.rows.length >= 2 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="创业公司横向对标矩阵"
+          data-testid="company-compare-modal"
+          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setCompareOpen(false)}
+        >
+          <div
+            className="bg-white border-2 border-[#121212] w-full max-w-[1120px] max-h-[88vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-[#131327] text-white flex items-center justify-between gap-4">
+              <div className="space-y-0.5">
+                <p className="text-[11px] font-bold tracking-wider text-[#ff8d88]">
+                  {t('STARTER RACE · 投研横向对标台', 'STARTER RACE · DEAL BENCHMARK MATRIX')}
+                </p>
+                <h2 className="font-editorial text-xl sm:text-2xl font-bold">
+                  {t(
+                    `${comparisonMatrix.rows.length} 家硬科技标的横向对比`,
+                    `Side-by-Side Comparison (${comparisonMatrix.rows.length} Startups)`,
+                  )}
+                </h2>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  data-testid="export-compare-md-btn"
+                  onClick={() => void handleCopyCompareMarkdown()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold border border-white/35 text-white hover:bg-white hover:text-[#121212] transition-colors cursor-pointer"
+                >
+                  {compareCopied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#58d1a8]" aria-hidden="true" />
+                      <span>{t('已复制 Markdown', 'Copied MD')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t('复制 Markdown', 'Copy MD')}</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  data-testid="export-compare-csv-btn"
+                  onClick={handleDownloadCompareCsv}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold border border-white/35 text-white hover:bg-white hover:text-[#121212] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('导出 CSV', 'Export CSV')}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="关闭对标矩阵"
+                  onClick={() => setCompareOpen(false)}
+                  className="p-1.5 text-white/80 hover:text-white border border-white/25 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-5">
+              {/* Editorial Verdict Banner */}
+              <div className="p-4 bg-[#f7f5f0] border border-[#dcd8cf] space-y-1.5">
+                <p className="text-[11px] font-bold tracking-wider text-[#e3120b]">
+                  {t('研究部一句话横评', 'EDITORIAL TAKEAWAY')}
+                </p>
+                <p className="text-sm text-[#121212] leading-relaxed">
+                  {comparisonMatrix.editorialTakeawayZh}
+                </p>
+                {comparisonMatrix.sharedInvestors.length > 0 && (
+                  <p className="text-xs text-[#0f6e6a] font-semibold">
+                    {t('共同下注机构：', 'Shared Investors: ')}
+                    {comparisonMatrix.sharedInvestors.join(' · ')}
+                  </p>
+                )}
+              </div>
+
+              {/* Matrix Table */}
+              <div className="overflow-x-auto border-t-2 border-[#121212]">
+                <table className="w-full text-left border-collapse text-xs sm:text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#121212] bg-[#f7f5f0]">
+                      <th className="py-3 px-3 w-[135px] font-bold text-[#6f6f6f]">
+                        {t('对比维度', 'Dimension')}
+                      </th>
+                      {comparisonMatrix.rows.map((row) => (
+                        <th key={row.slug} className="py-3 px-3 align-top min-w-[190px]">
+                          <div className="flex items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCompareOpen(false);
+                                onOpenCompany(row.slug);
+                              }}
+                              className="text-left font-editorial text-base font-bold text-[#121212] hover:text-[#e3120b] cursor-pointer"
+                            >
+                              {row.displayName}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`从对标移除 ${row.displayName}`}
+                              onClick={() => handleToggleCompare(row.slug)}
+                              className="text-[#888888] hover:text-[#e3120b] cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <p className="font-normal text-[11px] text-[#6f6f6f] mt-0.5">
+                            {getCountryFlag(row.country)} {row.country} · {row.subSector}
+                          </p>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e4dfd4]">
+                    <tr>
+                      <td className="py-3 px-3 font-bold text-[#3f3f3f] bg-[#fcfbf8]">
+                        {t('综合投研评分', 'Composite Score')}
+                      </td>
+                      {comparisonMatrix.rows.map((row) => (
+                        <td key={row.slug} className="py-3 px-3 font-data tabular-nums">
+                          <span className="text-lg font-bold text-[#e3120b]">
+                            {row.compositeScore.toFixed(1)}
+                          </span>
+                          {row.isTopScore && (
+                            <span className="ml-2 text-[10.5px] font-sans font-bold text-[#0f6e6a]">
+                              · 评分领跑
+                            </span>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-3 font-bold text-[#3f3f3f] bg-[#fcfbf8]">
+                        {t('轮次 / 披露融资', 'Round & Funding')}
+                      </td>
+                      {comparisonMatrix.rows.map((row) => (
+                        <td key={row.slug} className="py-3 px-3 font-data tabular-nums">
+                          <div className="font-bold text-[#121212]">
+                            {row.roundLabel || t('未披露', 'Undisclosed')} · {row.fundingLabel}
+                          </div>
+                          {row.isTopFunding && (
+                            <span className="text-[10.5px] font-sans font-bold text-[#0f6e6a]">
+                              弹药最充足
+                            </span>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-3 font-bold text-[#3f3f3f] bg-[#fcfbf8]">
+                        {t('商业模式拆解度', 'BM-DNA Coverage')}
+                      </td>
+                      {comparisonMatrix.rows.map((row) => (
+                        <td key={row.slug} className="py-3 px-3 font-data tabular-nums">
+                          <div className="font-bold text-[#121212]">{row.bmCoveragePct}%</div>
+                          <div className="text-[11px] text-[#6f6f6f]">
+                            {row.claimCount} 论断 · {row.signalCount} 信号
+                            {row.isTopCoverage ? ' · 最完整' : ''}
+                          </div>
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-3 font-bold text-[#3f3f3f] bg-[#fcfbf8]">
+                        {t('核心投资机构', 'Backers')}
+                      </td>
+                      {comparisonMatrix.rows.map((row) => (
+                        <td key={row.slug} className="py-3 px-3 text-[#222222] leading-relaxed">
+                          {row.investors.length > 0
+                            ? row.investors.map((inv, idx) => {
+                                const shared = comparisonMatrix.sharedInvestors.includes(inv);
+                                return (
+                                  <React.Fragment key={inv}>
+                                    {idx > 0 && <span className="text-[#999999]"> · </span>}
+                                    <span className={shared ? 'font-bold text-[#0f6e6a] underline' : ''}>
+                                      {inv}
+                                    </span>
+                                  </React.Fragment>
+                                );
+                              })
+                            : '待核验'}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-3 font-bold text-[#3f3f3f] bg-[#fcfbf8]">
+                        {t('技术栈标签', 'Tech Stack')}
+                      </td>
+                      {comparisonMatrix.rows.map((row) => (
+                        <td key={row.slug} className="py-3 px-3 font-data text-[#3f3f3f]">
+                          {row.techStack.length > 0 ? row.techStack.join(' / ') : '—'}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-3 font-bold text-[#3f3f3f] bg-[#fcfbf8]">
+                        {t('一句话定位', 'Positioning')}
+                      </td>
+                      {comparisonMatrix.rows.map((row) => (
+                        <td key={row.slug} className="py-3 px-3 text-[#333333] leading-relaxed">
+                          {row.oneLiner}
+                          <div className="mt-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCompareOpen(false);
+                                onOpenCompany(row.slug);
+                              }}
+                              className="text-xs font-bold text-[#e3120b] hover:underline cursor-pointer"
+                            >
+                              {t('进入完整拆解档案 →', 'Open full dossier →')}
+                            </button>
+                          </div>
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
       )}

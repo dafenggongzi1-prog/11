@@ -160,7 +160,7 @@ export const RagResearchView: React.FC<RagResearchViewProps> = ({
           证据优先 RAG 深度研究台
         </h1>
         <p className="text-sm text-[#555555] max-w-3xl">
-          跨 90 家公司档案、1,467 条核验论断、90 份 BM-DNA、90 篇拆解与 176 条公开信号执行毫秒级混合召回，并调用服务端 Gemini 4 Hydrogen 生成带引用溯源的结构化研究简报。
+          跨全库 {companies.length.toLocaleString()} 家公司档案、近万条核验论断、BM-DNA 模型与实时融资信号执行毫秒级混合召回，并调用服务端模型生成带引用溯源的结构化研究简报。
         </p>
       </div>
 
@@ -228,7 +228,7 @@ export const RagResearchView: React.FC<RagResearchViewProps> = ({
               onChange={(e) => setCompanySlug(e.target.value)}
               className="px-2.5 py-1 bg-white border border-[#cccccc] text-[#121212]"
             >
-              <option value="">全部 90 家公司</option>
+              <option value="">全部 {companies.length.toLocaleString()} 家公司</option>
               {companies.map((c) => (
                 <option key={c.slug} value={c.slug}>
                   {c.name} ({c.slug})

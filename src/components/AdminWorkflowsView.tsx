@@ -176,6 +176,14 @@ export const AdminWorkflowsView: React.FC<AdminWorkflowsViewProps> = ({
     rootCauses: RootCauseComparisonItem[];
     exclusionLedgerCount: number;
     feedChannels: Array<{ id: string; region: GlobalHardTechRegion; name: string }>;
+    benchmarkCatalogCounts?: { total: number; main: number; supplementary: number };
+    registryVerificationMatrix?: Array<{
+      countryCode: string;
+      countryZh: string;
+      registrySystem: string;
+      disclosesLabelZh: string;
+      auditConclusionZh: string;
+    }>;
     lastHarvest: { updatedAt: string; totalEntries: number; blockedExitCount: number } | null;
   } | null>(null);
 
@@ -285,6 +293,10 @@ export const AdminWorkflowsView: React.FC<AdminWorkflowsViewProps> = ({
             rootCauses: Array.isArray(d.rootCauses) ? d.rootCauses : [],
             exclusionLedgerCount: Number(d.exclusionLedgerCount ?? 33),
             feedChannels: Array.isArray(d.feedChannels) ? d.feedChannels : [],
+            benchmarkCatalogCounts: d.benchmarkCatalogCounts,
+            registryVerificationMatrix: Array.isArray(d.registryVerificationMatrix)
+              ? d.registryVerificationMatrix
+              : [],
             lastHarvest: d.lastHarvest ?? null,
           });
         }
@@ -767,9 +779,47 @@ export const AdminWorkflowsView: React.FC<AdminWorkflowsViewProps> = ({
                       ))}
                     </div>
 
+                    {wf7Diag.benchmarkCatalogCounts && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-white border border-[#dce0e6] text-[11px] font-data text-[#0b0d12]">
+                        <span>
+                          PDF 对齐基准清单：<strong>{wf7Diag.benchmarkCatalogCounts.total} 家</strong>（主清单 {wf7Diag.benchmarkCatalogCounts.main} + 补充 {wf7Diag.benchmarkCatalogCounts.supplementary}）
+                        </span>
+                        <span className="text-[#0f6e6a] font-bold">
+                          8 国工商注册核验协议已挂载
+                        </span>
+                      </div>
+                    )}
+
                     <p className="text-[11px] text-[#555d6d] leading-relaxed">
                       {wf7Diag.coverageGraph.registryBoundaryNoteZh}
                     </p>
+
+                    {wf7Diag.registryVerificationMatrix &&
+                      wf7Diag.registryVerificationMatrix.length > 0 && (
+                        <details className="bg-white border border-[#dce0e6] p-2.5 text-[11px]">
+                          <summary className="font-bold text-[#0b0d12] cursor-pointer">
+                            查看 8 国企业工商注册与融资核验通道矩阵（{wf7Diag.registryVerificationMatrix.length} 国）
+                          </summary>
+                          <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            {wf7Diag.registryVerificationMatrix.map((reg) => (
+                              <div
+                                key={reg.countryCode}
+                                className="p-2 bg-[#f8f9fb] border border-[#e6e9ef] space-y-0.5"
+                              >
+                                <div className="flex items-center justify-between gap-1 font-bold text-[#0b0d12]">
+                                  <span>
+                                    {reg.countryZh} · {reg.registrySystem}
+                                  </span>
+                                  <span className="font-data text-[10px] text-[#0f6e6a] shrink-0">
+                                    股东披露：{reg.disclosesLabelZh}
+                                  </span>
+                                </div>
+                                <div className="text-[#555d6d]">{reg.auditConclusionZh}</div>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
                   </div>
                 )}
 

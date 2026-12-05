@@ -1,7 +1,13 @@
-import React, { useEffect, useState } from 'react';
-import { Check, ExternalLink } from 'lucide-react';
-import { apiFetch } from '../lib/apiClient';
-import type { CollectionCandidate, KnowledgeCompanyNode } from '../types/starace';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Activity, Check, ExternalLink, Play, RefreshCw, Sparkles } from 'lucide-react';
+import { apiFetch, collectTelemetryApi } from '../lib/apiClient';
+import type {
+  CollectModuleTelemetryPayload,
+  CollectionCandidate,
+  HarvesterModuleTelemetryItem,
+  KnowledgeCompanyNode,
+  WorkflowKind,
+} from '../types/starace';
 
 interface CollectionHubViewProps {
   companies: KnowledgeCompanyNode[];
@@ -9,7 +15,18 @@ interface CollectionHubViewProps {
   initialTopic?: string;
   onDataCommitted: () => Promise<void>;
   onJumpToRag: (query: string, companySlug: string) => void;
+  onJumpToWorkflows?: () => void;
 }
+
+const STATUS_STYLE: Record<
+  HarvesterModuleTelemetryItem['status'],
+  { label: string; cls: string; dot: string }
+> = {
+  HEALTHY: { label: '运行正常', cls: 'bg-[#ebf5f4] text-[#0f6e6a] border-[#0f6e6a]/30', dot: 'bg-[#0f6e6a]' },
+  PARTIAL: { label: '部分完成', cls: 'bg-[#fdf6dd] text-[#8a6d1d] border-[#e0b84c]', dot: 'bg-[#d9a416]' },
+  IDLE: { label: '待命就绪', cls: 'bg-[#f1efe9] text-[#555] border-[#d6d1c6]', dot: 'bg-[#888]' },
+  ERROR: { label: '调用异常', cls: 'bg-[#fdeceb] text-[#b80e08] border-[#e3120b]/40', dot: 'bg-[#e3120b]' },
+};
 
 export const CollectionHubView: React.FC<CollectionHubViewProps> = ({
   companies,
@@ -17,8 +34,55 @@ export const CollectionHubView: React.FC<CollectionHubViewProps> = ({
   initialTopic,
   onDataCommitted,
   onJumpToRag,
+  onJumpToWorkflows,
 }) => {
   const [mode, setMode] = useState<'structured' | 'live'>('structured');
+  const [telemetry, setTelemetry] = useState<CollectModuleTelemetryPayload | null>(null);
+  const [telemetryLoading, setTelemetryLoading] = useState(true);
+  const [telemetryError, setTelemetryError] = useState<string | null>(null);
+  const [runningModuleKind, setRunningModuleKind] = useState<string | null>(null);
+  const [moduleNotice, setModuleNotice] = useState<string | null>(null);
+
+  const loadTelemetry = useCallback(async () => {
+    setTelemetryLoading(true);
+    setTelemetryError(null);
+    try {
+      const data = await collectTelemetryApi.get();
+      setTelemetry(data);
+    } catch (err) {
+      setTelemetryError(err instanceof Error ? err.message : '加载底层模块监控失败');
+    } finally {
+      setTelemetryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTelemetry();
+  }, [loadTelemetry]);
+
+  const handleQuickRunWorkflow = async (kind: WorkflowKind, moduleName: string) => {
+    setRunningModuleKind(kind);
+    setModuleNotice(null);
+    setTelemetryError(null);
+    try {
+      const resp = await apiFetch('/api/workflows/run', {
+        method: 'POST',
+        body: JSON.stringify({ kind }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setTelemetryError(data?.error || `触发 ${moduleName} 失败`);
+        return;
+      }
+      setModuleNotice(`已完成「${moduleName}」实时调度：${data.run?.summary || '执行完毕并刷新底层监控指标'}`);
+      await onDataCommitted();
+      await loadTelemetry();
+    } catch {
+      setTelemetryError(`调用「${moduleName}」时发生网络中断`);
+    } finally {
+      setRunningModuleKind(null);
+    }
+  };
 
   // Structured capture form state
   const [companySlug, setCompanySlug] = useState(
@@ -209,17 +273,191 @@ export const CollectionHubView: React.FC<CollectionHubViewProps> = ({
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-8 space-y-8">
       {/* Header */}
-      <div className="pb-6 border-b border-[#121212] space-y-2">
-        <p className="text-xs font-semibold tracking-wider text-[#e3120b]">
-          单一幂等采集管道 · 自动去重 → 统一入库 → 实时增量写入 RAG 索引与知识树
-        </p>
-        <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-[#121212]">
-          采集与自动化入库中心
-        </h1>
-        <p className="text-sm text-[#555555] max-w-3xl">
-          替代原仓 15 个重复的 <span className="font-data">seed_m2_*.py</span> 手工批处理脚本。支持结构化人工核验入库与 Gemini Search / URL Context 联网采集，写入后立即联动更新 BM-DNA 覆盖率、知识树节点与 RAG 检索索引。
-        </p>
+      <div className="pb-6 border-b border-[#121212] flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-2">
+          <p className="text-xs font-semibold tracking-wider text-[#e3120b]">
+            单一幂等采集管道 · 底层 8 大采集/研究/去AI味模块实时遥测 → 自动去重 → 增量写入 RAG 与知识树
+          </p>
+          <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-[#121212]">
+            采集入库与底层模块调用监控
+          </h1>
+          <p className="text-sm text-[#555555] max-w-3xl">
+            直观查看 WF-07 全球 300 机构硬科技、WF-06 清科 Top50 中文渠道、WF-05 中美 VC、WF-00 早期 AI、Gemini 联网核验、券商/科研库及去 AI 味表达引擎的实时调用次数、入库量与耗时，同时支持结构化人工核验与联网补采。
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void loadTelemetry()}
+            disabled={telemetryLoading}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border border-[#121212] text-[#121212] hover:bg-[#f7f5f0] cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${telemetryLoading ? 'animate-spin' : ''}`} />
+            <span>刷新模块遥测</span>
+          </button>
+          {onJumpToWorkflows && (
+            <button
+              type="button"
+              onClick={onJumpToWorkflows}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold bg-[#131327] text-white hover:bg-[#e3120b] cursor-pointer"
+            >
+              <Activity className="w-3.5 h-3.5" />
+              <span>打开完整工作流编排 →</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Live Underlying Harvester Module Telemetry Monitor */}
+      <section
+        data-testid="collect-module-telemetry"
+        className="border border-[#121212] bg-[#faf8f4] p-5 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#dcd8cf] pb-3">
+          <div className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-[#e3120b]" />
+            <h2 className="font-editorial text-lg font-bold text-[#121212]">
+              底层各采集与质检模块实时运行状态
+            </h2>
+            {telemetry && (
+              <span className="font-data text-xs text-[#6f6f6f]">
+                活跃 {telemetry.activeModulesCount}/{telemetry.modules.length} · 正常 {telemetry.healthyModulesCount} · 累计工作流 {telemetry.totalWorkflowRuns} 次
+              </span>
+            )}
+          </div>
+          {telemetry?.editorialVoice && (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold bg-[#ebf5f4] text-[#0f6e6a] border border-[#0f6e6a]/30">
+              <Sparkles className="w-3 h-3" />
+              <span>
+                去AI味底引擎：{telemetry.editorialVoice.activeRuleCount} 条规则 · 通过率 {telemetry.editorialVoice.passRatePct}% · 均分 {telemetry.editorialVoice.avgScore}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {moduleNotice && (
+          <div className="p-3 bg-[#ebf5f4] border-l-4 border-[#0f6e6a] text-xs text-[#121212] flex items-center justify-between gap-3">
+            <span>{moduleNotice}</span>
+            <button
+              type="button"
+              onClick={() => setModuleNotice(null)}
+              className="font-bold text-[#0f6e6a] cursor-pointer"
+            >
+              关闭
+            </button>
+          </div>
+        )}
+
+        {telemetryError && (
+          <div className="p-3 bg-[#fdeceb] border-l-4 border-[#e3120b] text-xs text-[#b80e08]">
+            {telemetryError}
+          </div>
+        )}
+
+        {telemetry ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            {telemetry.modules.map((mod) => {
+              const st = STATUS_STYLE[mod.status] || STATUS_STYLE.IDLE;
+              const isBusy = runningModuleKind === mod.workflowKind;
+              return (
+                <div
+                  key={mod.moduleId}
+                  data-testid={`harvester-module-card-${mod.code}`}
+                  className="bg-white border border-[#dcd8cf] p-3.5 flex flex-col justify-between gap-2.5"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-data text-[10.5px] font-bold text-[#e3120b]">
+                          {mod.code}
+                        </span>
+                        <h3 className="text-xs font-bold text-[#121212] leading-snug mt-0.5">
+                          {mod.nameZh}
+                        </h3>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold border shrink-0 ${st.cls}`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
+                        <span>{st.label}</span>
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5 pt-1 font-data text-[11px] bg-[#faf8f4] border border-[#ece8df] p-2">
+                      <div>
+                        <div className="text-[10px] text-[#777]">调用</div>
+                        <div className="font-bold text-[#121212]">{mod.totalRuns}次</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-[#777]">覆盖/入库</div>
+                        <div className="font-bold text-[#0f6e6a]">{mod.totalCoveredRecords}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] text-[#777]">耗时</div>
+                        <div className="font-bold text-[#444]">
+                          {mod.lastDurationMs > 0 ? `${mod.lastDurationMs}ms` : '—'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-[#555] leading-relaxed line-clamp-2">
+                      {mod.summaryZh}
+                    </p>
+
+                    {mod.recentChannels && mod.recentChannels.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {mod.recentChannels.slice(0, 3).map((ch) => (
+                          <span
+                            key={ch.name}
+                            className="px-1.5 py-0.5 text-[9.5px] font-data bg-[#f7f5f0] border border-[#e4dfd4] text-[#444]"
+                          >
+                            {ch.name} ({ch.accepted})
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-2 border-t border-[#efede7] flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="font-data text-[#777] truncate">
+                      {mod.lastRunAt
+                        ? `最近 ${mod.lastRunAt.replace('T', ' ').slice(5, 16)}`
+                        : '基线常驻就绪'}
+                    </span>
+                    {mod.workflowKind ? (
+                      <button
+                        type="button"
+                        disabled={runningModuleKind !== null}
+                        onClick={() => void handleQuickRunWorkflow(mod.workflowKind!, mod.nameZh)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-bold bg-[#131327] text-white hover:bg-[#e3120b] disabled:opacity-50 cursor-pointer shrink-0"
+                      >
+                        <Play className="w-2.5 h-2.5" />
+                        <span>{isBusy ? '采集中…' : '立即调度'}</span>
+                      </button>
+                    ) : mod.code === 'LIVE-WEB' ? (
+                      <button
+                        type="button"
+                        onClick={() => setMode('live')}
+                        className="text-[10.5px] font-bold text-[#e3120b] hover:underline cursor-pointer shrink-0"
+                      >
+                        去联网补采 →
+                      </button>
+                    ) : (
+                      <span className="font-data text-[#0f6e6a] font-semibold">
+                        成功率 {mod.successRatePct}%
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="py-6 text-center text-xs text-[#6f6f6f]">
+            {telemetryLoading ? '正在读取底层采集模块实时遥测...' : '暂无遥测数据'}
+          </div>
+        )}
+      </section>
 
       {/* Mode Switcher */}
       <div className="flex items-center gap-6 border-b border-[#e5e5e5]" role="tablist">

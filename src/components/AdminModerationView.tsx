@@ -6,6 +6,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  Globe2,
   Mail,
   MessageSquare,
   Pin,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, commentsApi } from '../lib/apiClient';
 import { useLocale } from '../lib/i18n';
+import { AdminPartnersPanel } from './AdminPartnersPanel';
 import type {
   AdminCommentKind,
   AdminCommentsPayload,
@@ -27,17 +29,20 @@ import type {
   BatchCommentGovernanceAction,
   DiscussionTag,
   KnowledgeCompanyNode,
+  PublicUser,
 } from '../types/starace';
 
 interface AdminModerationViewProps {
   companies?: KnowledgeCompanyNode[];
+  currentUser?: PublicUser | null;
   onOpenCompany: (slug: string) => void;
 }
 
-type ModSubTab = 'comments' | 'annotations' | 'discussions' | 'dms';
+type ModSubTab = 'comments' | 'annotations' | 'discussions' | 'dms' | 'partners';
 
 export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
   companies = [],
+  currentUser,
   onOpenCompany,
 }) => {
   const { t } = useLocale();
@@ -117,7 +122,16 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
         if (!selectedDmId && json.dmThreads.length > 0) {
           setSelectedDmId(json.dmThreads[0].id);
         }
+      } else {
+        const errJson = await resp.json().catch(() => ({}));
+        setErrorMsg(
+          typeof errJson?.error === 'string'
+            ? errJson.error
+            : `加载互动治理数据失败（HTTP ${resp.status}）`,
+        );
       }
+    } catch {
+      setErrorMsg('无法连接评论治理服务，请检查网络或重新登录。');
     } finally {
       setLoading(false);
     }
@@ -318,6 +332,7 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
     patch: { status?: 'ACTIVE' | 'HIDDEN'; pinned?: boolean },
   ) => {
     setBusyId(id);
+    setErrorMsg(null);
     try {
       const resp = await apiFetch(`/api/admin/annotations/${encodeURIComponent(id)}`, {
         method: 'PATCH',
@@ -326,7 +341,12 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
       if (resp.ok) {
         await refreshAll();
         setNotice(t('已更新批注状态。', 'Updated annotation status.'));
+      } else {
+        const errJson = await resp.json().catch(() => ({}));
+        setErrorMsg(errJson?.error || `更新批注状态失败（HTTP ${resp.status}）`);
       }
+    } catch {
+      setErrorMsg('更新批注状态请求失败');
     } finally {
       setBusyId(null);
     }
@@ -334,10 +354,13 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
 
   const handleDeleteAnnotation = async (id: string) => {
     setBusyId(id);
+    setErrorMsg(null);
     try {
       await commentsApi.deleteAdminComment(id, 'ANNOTATION');
       await refreshAll();
       setNotice(t('已永久删除该条批注。', 'Deleted annotation.'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '删除批注失败');
     } finally {
       setBusyId(null);
     }
@@ -348,6 +371,7 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
     patch: { status?: 'ACTIVE' | 'HIDDEN'; pinned?: boolean },
   ) => {
     setBusyId(id);
+    setErrorMsg(null);
     try {
       const resp = await apiFetch(`/api/admin/discussions/${encodeURIComponent(id)}`, {
         method: 'PATCH',
@@ -356,7 +380,12 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
       if (resp.ok) {
         await refreshAll();
         setNotice(t('已更新话题管理状态。', 'Updated discussion status.'));
+      } else {
+        const errJson = await resp.json().catch(() => ({}));
+        setErrorMsg(errJson?.error || `更新话题状态失败（HTTP ${resp.status}）`);
       }
+    } catch {
+      setErrorMsg('更新话题状态请求失败');
     } finally {
       setBusyId(null);
     }
@@ -364,10 +393,13 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
 
   const handleDeleteDiscussion = async (id: string) => {
     setBusyId(id);
+    setErrorMsg(null);
     try {
       await commentsApi.deleteAdminComment(id, 'DISCUSSION');
       await refreshAll();
       setNotice(t('已删除该条公司讨论话题。', 'Deleted discussion topic.'));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '删除话题失败');
     } finally {
       setBusyId(null);
     }
@@ -375,6 +407,7 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
 
   const handleToggleEditorialPick = async (kind: 'ANNOTATION' | 'DISCUSSION', id: string) => {
     setBusyId(id);
+    setErrorMsg(null);
     try {
       const resp = await apiFetch('/api/admin/editorial-pick', {
         method: 'POST',
@@ -388,7 +421,12 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
             ? `已标记为「编辑部精选」${resJson.pointsAwarded ? `，并向作者发放 +${resJson.pointsAwarded} 积分奖励` : ''}。`
             : '已取消编辑部精选标记。',
         );
+      } else {
+        const errJson = await resp.json().catch(() => ({}));
+        setErrorMsg(errJson?.error || `切换编辑部精选失败（HTTP ${resp.status}）`);
       }
+    } catch {
+      setErrorMsg('切换编辑部精选请求失败');
     } finally {
       setBusyId(null);
     }
@@ -396,6 +434,7 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
 
   const handleDeleteBbs = async (id: string) => {
     setBusyId(id);
+    setErrorMsg(null);
     try {
       const resp = await apiFetch(`/api/bbs/threads/${encodeURIComponent(id)}`, {
         method: 'DELETE',
@@ -406,7 +445,12 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
           bbsThreads: prev.bbsThreads.filter((b) => b.id !== id),
         }));
         setNotice(t('已删除该条供需 BBS 帖子。', 'Deleted BBS thread.'));
+      } else {
+        const errJson = await resp.json().catch(() => ({}));
+        setErrorMsg(errJson?.error || `删除供需 BBS 帖子失败（HTTP ${resp.status}）`);
       }
+    } catch {
+      setErrorMsg('删除供需 BBS 帖子请求失败');
     } finally {
       setBusyId(null);
     }
@@ -416,6 +460,7 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
     e.preventDefault();
     if (!activeDm || !dmReply.trim()) return;
     setBusyId(activeDm.id);
+    setErrorMsg(null);
     try {
       const resp = await apiFetch(`/api/admin/dm/${encodeURIComponent(activeDm.id)}/reply`, {
         method: 'POST',
@@ -431,7 +476,12 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
         }));
         setDmReply('');
         setNotice(t('已发送编辑部官方私信回复。', 'Sent official editorial DM reply.'));
+      } else {
+        const errJson = await resp.json().catch(() => ({}));
+        setErrorMsg(errJson?.error || `发送私信回复失败（HTTP ${resp.status}）`);
       }
+    } catch {
+      setErrorMsg('发送私信回复请求失败');
     } finally {
       setBusyId(null);
     }
@@ -439,6 +489,7 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
 
   const handleDeleteDm = async (threadId: string) => {
     setBusyId(threadId);
+    setErrorMsg(null);
     try {
       const resp = await apiFetch(`/api/admin/dm/${encodeURIComponent(threadId)}`, {
         method: 'DELETE',
@@ -450,7 +501,12 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
           return { ...prev, dmThreads: remaining };
         });
         setNotice(t('已删除该私信会话。', 'Deleted DM thread.'));
+      } else {
+        const errJson = await resp.json().catch(() => ({}));
+        setErrorMsg(errJson?.error || `删除私信会话失败（HTTP ${resp.status}）`);
       }
+    } catch {
+      setErrorMsg('删除私信会话请求失败');
     } finally {
       setBusyId(null);
     }
@@ -469,9 +525,17 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
               'Inkstone Community & Comment Governance · Filter by Company/User, Pin, Hide, CRUD & Risk Scan',
             )}
           </p>
-          <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-[#121212]">
-            {t('评论、话题与私信管理中心', 'Comment Governance, Discussions & DM Console')}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-[#121212]">
+              {t('评论、话题与私信管理中心', 'Comment Governance, Discussions & DM Console')}
+            </h1>
+            <span
+              data-testid="moderation-auth-badge"
+              className="px-2 py-0.5 text-[11px] font-bold bg-[#ebf5f4] text-[#0f6e6a] border border-[#0f6e6a]/30"
+            >
+              {currentUser?.displayName || '管理员'} · 评论治理权限已授权
+            </span>
+          </div>
           <p className="text-sm text-[#555555] max-w-2xl">
             {t(
               '支持按公司或用户多维筛选全站电子书批注与公司讨论，提供置顶、编辑、隐藏不当评论、永久删除、批量自动风控治理与完整操作审计日志。',
@@ -553,12 +617,18 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
               label: t(`会员私信 (${data.dmThreads.length})`, `Member DMs (${data.dmThreads.length})`),
               icon: <Mail className="w-3.5 h-3.5" />,
             },
+            {
+              id: 'partners' as const,
+              label: t('三方服务商与 Open API', 'Partners & Open API'),
+              icon: <Globe2 className="w-3.5 h-3.5" />,
+            },
           ].map((tab) => {
             const active = subTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
+                data-testid={`mod-tab-${tab.id}`}
                 onClick={() => setSubTab(tab.id)}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   active
@@ -1475,6 +1545,9 @@ export const AdminModerationView: React.FC<AdminModerationViewProps> = ({
           )}
         </>
       )}
+
+      {/* PANEL 4: Third-Party Service Provider Open API & Approval Governance */}
+      {subTab === 'partners' && <AdminPartnersPanel />}
     </div>
   );
 };

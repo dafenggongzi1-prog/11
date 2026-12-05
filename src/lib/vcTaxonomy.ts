@@ -106,11 +106,11 @@ export const MACRO_DOMAINS: MacroDomainSpec[] = [
     shortNameEn: 'Frontier Tech',
     color: '#8a6d1d',
     description:
-      '商业航天与卫星通信、无人机与低空防务、可控核聚变、新型储能与固态电池、量子计算、空间计算与智能出行，以及先进制造新材料',
+      '商业航天与卫星通信、低空经济与 eVTOL、防务科技、可控核聚变、固态电池与新型储能、氢能地热清洁能源、量子计算、空间计算与 XR 光学、脑机接口（BCI）、智能出行与自动驾驶，以及先进制造新材料',
     keywords:
-      /aerospace|satellite|orbital|spacecraft|rocket|propulsion|defense|drone|uav\b|evtol|fusion|nuclear|reactor|solid-state battery|battery|electrolyzer|hydrogen|geothermal|solar|energy storage|carbon capture|quantum|qubit|3d printing|additive manufacturing|laser|metamaterial|smart glasses|waveguide|wearable|bci\b|autonomous vehicle|商业航天|卫星|无人机|核聚变|固态电池|储能|量子计算|增材制造|空间计算/i,
+      /aerospace|satellite|orbital|spacecraft|rocket|propulsion|defense|drone|uav\b|evtol|fusion|nuclear|reactor|solid-state battery|battery|electrolyzer|hydrogen|geothermal|solar|energy storage|carbon capture|quantum|qubit|3d printing|additive manufacturing|laser|metamaterial|smart glasses|waveguide|wearable|bci\b|neural interface|autonomous vehicle|self-driving|商业航天|卫星|无人机|低空经济|防务|核聚变|固态电池|储能|氢能|量子计算|增材制造|空间计算|脑机接口|智能出行|自动驾驶/i,
     centroidPrompt:
-      'commercial aerospace satellite rocket defense drone eVTOL nuclear fusion solid-state battery clean energy advanced manufacturing 3D printing smart glasses XR quantum computing',
+      'commercial aerospace satellite rocket defense tech eVTOL low-altitude nuclear fusion solid-state battery hydrogen geothermal clean energy advanced manufacturing 3D printing smart glasses XR brain-computer interface BCI autonomous driving quantum computing',
   },
   {
     id: 'security-fintech',
@@ -134,7 +134,7 @@ export const MACRO_DOMAINS: MacroDomainSpec[] = [
     shortNameEn: 'Vertical AI',
     color: '#6b7280',
     description:
-      '法律 AI 与合同智能、财税审计与专业服务 AI、销售客服与增长营销 AI，以及企业协同、设计与垂直行业软件',
+      '法律 AI 与合同智能、财税审计与专业服务 AI、销售客服与增长营销 AI、企业协同与设计软件，以及供应链、教育与垂直行业 SaaS',
     keywords:
       /legal ai|law firm|contract|tax|audit|customer support|sales|crm\b|marketing|revenue intelligence|gtm\b|collaboration|workspace|design|no-code|website builder|enterprise saas|b2b saas|real estate|proptech|edtech|supply chain|logistics software|retail|ecommerce|法律|财税|客服|营销|协同办公|垂直 SaaS/i,
     centroidPrompt:
@@ -151,10 +151,78 @@ export const MACRO_DOMAIN_BY_NAME: Record<string, MacroDomainSpec> = Object.from
 );
 
 /**
- * 44 Atomic Single-Thesis Institutional VC Sub-Sectors across 8 Macro Domains.
- * Previously compound tracks (e.g. "光互联、先进封装与液冷") have been cleanly split into
- * independent single-thesis tracks to match institutional VC partner specialization.
+ * 51 Atomic Single-Thesis Institutional VC Sub-Sectors across 8 Macro Domains.
+ * Refined via Red-Team vs. Blue-Team adversarial institutional VC taxonomy audit:
+ * every track maps to an independent partner thesis, buyer persona, regulatory
+ * regime, and commercialization cycle (e.g. Spatial Computing, BCI, and Autonomous
+ * Mobility are strictly separated into three distinct tracks).
  */
+export interface TaxonomyAdversarialDecision {
+  id: string;
+  legacyBucketZh: string;
+  redTeamMergeCaseZh: string;
+  blueTeamVcSplitCaseZh: string;
+  verdict: 'SPLIT' | 'KEEP_ATOMIC';
+  resultingTracksZh: string[];
+}
+
+export const TAXONOMY_ADVERSARIAL_DECISIONS: TaxonomyAdversarialDecision[] = [
+  {
+    id: 'adv-01-spatial-bci-mobility',
+    legacyBucketZh: '空间计算、脑机与智能出行',
+    redTeamMergeCaseZh: '合并派认为三者都属于“下一代人机交互与终端载体”，放在一起可以减少目录层数。',
+    blueTeamVcSplitCaseZh:
+      '专业机构投资派反驳：空间计算（光波导/Micro-OLED 消费光学供应链）、脑机接口（神经外科植入/NMPA&FDA 三类器械临床周期）与智能出行（车规级量产/智驾里程与城市场景牌照）在技术栈、审批路径、资本周期与退出通道上完全正交，硬拼会导致机构尽调基准失真。',
+    verdict: 'SPLIT',
+    resultingTracksZh: ['空间计算、AR 光学与 AI 可穿戴', '脑机接口（BCI）与神经科技', '智能出行与自动驾驶'],
+  },
+  {
+    id: 'adv-02-evtol-defense',
+    legacyBucketZh: '无人机与低空防务科技',
+    redTeamMergeCaseZh: '合并派认为 eVTOL、商用无人机与防务无人系统共用飞控与电推技术底座。',
+    blueTeamVcSplitCaseZh:
+      '专业机构派指出：防务科技（Anduril/Shield AI/Helsing/Castelion）走国防采购预算与反无人机/自主拦截逻辑，而低空经济与 eVTOL（Joby/SkyDrive/峰飞/亿航）走适航取证（FAA/CAAC）与城际物流/载人运营商业账本，合规、LP 资金属性与估值体系截然不同。',
+    verdict: 'SPLIT',
+    resultingTracksZh: ['低空经济、eVTOL 与商用无人机', '防务科技与自主安全系统'],
+  },
+  {
+    id: 'adv-03-battery-clean-energy',
+    legacyBucketZh: '新型储能、固态电池与清洁能源',
+    redTeamMergeCaseZh: '合并派倾向归口到广义 Climate Tech / 新能源大筐。',
+    blueTeamVcSplitCaseZh:
+      '电化学电池与电网储能（固态电池/钠电/长时储能，拼能量密度 Wh/kg、循环寿命与度电成本）与氢能/地热/碳捕集（电解槽催化剂、增强型地热钻探、绿氢化工装置）分属不同工程学科与项目融资结构，拆分后券商行研与科研基准可精准对齐。',
+    verdict: 'SPLIT',
+    resultingTracksZh: ['固态电池、钠电与新型储能', '氢能、地热与碳捕集清洁能源'],
+  },
+  {
+    id: 'adv-04-surgical-service-robots',
+    legacyBucketZh: '医疗手术与商用服务机器人',
+    redTeamMergeCaseZh: '合并派认为两者都面向非工业场景的人机协作。',
+    blueTeamVcSplitCaseZh:
+      '手术与康复机器人本质是高壁垒医疗器械（临床试验+医院招采+耗材复购），而送餐/末端配送/商用服务机器人（Bear Robotics/Neubility/Telexistence）拼单台 BOM 回本周期与餐饮零售连锁规模复制，投资人完全是两拨人。',
+    verdict: 'SPLIT',
+    resultingTracksZh: ['手术与医疗康复机器人', '商用服务与末端配送机器人'],
+  },
+  {
+    id: 'adv-05-workspace-vertical-saas',
+    legacyBucketZh: '企业协同、设计与垂直行业软件',
+    redTeamMergeCaseZh: '合并派认为都属于 B2B 软件与应用层。',
+    blueTeamVcSplitCaseZh:
+      '横向协同/知识检索/设计工具（Notion/Figma/Glean，拼 PLG 渗透率与席位扩张）与供应链/教育/人力/地产等垂直行业 SaaS（深度嵌入行业 ERP 与交易流，拼行业 Take-rate 与留存）商业模型差异极大，拆分后避免沦为“杂物间”。',
+    verdict: 'SPLIT',
+    resultingTracksZh: ['企业协同、知识检索与设计软件', '供应链、教育、人力与垂直行业 SaaS'],
+  },
+  {
+    id: 'adv-06-security-fintech',
+    legacyBucketZh: '安全、合规与金融科技底座（4 条单主线赛道）',
+    redTeamMergeCaseZh: '红方质疑是否需要再拆出“频谱安全/零信任硬件”等更小颗粒度赛道。',
+    blueTeamVcSplitCaseZh:
+      '蓝方反证：当前 AI 安全、云与供应链安全、合规与身份风控、金融科技与企业财资 4 条赛道已严格单主线且项目密度均衡，再过度细分会制造空壳节点，维持 4 条原子赛道并强化以色列网安关键词匹配即可。',
+    verdict: 'KEEP_ATOMIC',
+    resultingTracksZh: ['AI 安全与大模型防护', '云安全与软件供应链安全', '合规自动化与身份风控', '金融科技、支付与企业财资'],
+  },
+];
+
 export const SUB_SECTORS: SubSectorSpec[] = [
   // ==================== 1. 芯片与先进半导体 (7 atomic tracks) ====================
   {
@@ -295,13 +363,24 @@ export const SUB_SECTORS: SubSectorSpec[] = [
     specificity: 99,
   },
   {
-    id: 'robotics-surgical-service',
+    id: 'robotics-surgical-rehab',
     macroDomainId: 'embodied-robotics',
-    name: '医疗手术与商用服务机器人',
-    nameEn: 'Surgical, Rehab & Service Robotics',
+    name: '手术与医疗康复机器人',
+    nameEn: 'Surgical & Rehabilitation Robotics',
     primaryPattern:
-      /\b(apricity robotics|most robotic|intuitive surgical|distalmotion|monarch|cmr surgical|vicarious surgical|bear robotics|richtech|serve robotics|coco robotics|starship technologies|neolix)\b|surgical robot|surgery robot|medical robot|healthcare robot|clinical robot|rehabilitation robot|exoskeleton|endoscopy robot|dental robot|hospital robot|delivery robot|autonomous delivery|service robot|companion robot|kitchen robot|food robot|barista robot|home robot|household robot|robotic household|consumer robot|手术机器人|康复机器人|外骨骼|服务机器人|家庭机器人|配送机器人/i,
-    secondaryPattern: /minimally invasive.*robot|assistive robot|hospitality robot|care robot/i,
+      /\b(apricity robotics|most robotic|intuitive surgical|distalmotion|monarch|cmr surgical|vicarious surgical|axiles bionics|procept|auris health)\b|手术机器人|康复机器人|外骨骼|医疗机器人|假肢机器人|surgical robot|surgery robot|medical robot|healthcare robot|clinical robot|rehabilitation robot|exoskeleton|endoscopy robot|dental robot|hospital robot|bionic prosthesis|prosthetic ankle/i,
+    secondaryPattern: /minimally invasive.*robot|assistive medical robot|orthopedic robot/i,
+    specificity: 98,
+  },
+  {
+    id: 'robotics-commercial-service',
+    macroDomainId: 'embodied-robotics',
+    name: '商用服务与末端配送机器人',
+    nameEn: 'Commercial Service & Delivery Robotics',
+    primaryPattern:
+      /\b(bear robotics|richtech|serve robotics|coco robotics|starship technologies|neolix|neubility|telexistence|pudu robotics|keenon|robros)\b|服务机器人|家庭机器人|配送机器人|餐饮机器人|零售机器人|无人配送|delivery robot|autonomous delivery|service robot|companion robot|kitchen robot|food robot|barista robot|home robot|household robot|robotic household|consumer robot|retail.*robot/i,
+    secondaryPattern: /hospitality robot|care robot|last-mile.*robot|restocking robot/i,
+    excludePattern: /surgical|exoskeleton|prosthetic|clinical/i,
     specificity: 97,
   },
   {
@@ -504,14 +583,25 @@ export const SUB_SECTORS: SubSectorSpec[] = [
     specificity: 97,
   },
   {
-    id: 'frontier-drone-defense',
+    id: 'frontier-evtol-lowaltitude',
     macroDomainId: 'frontier-deeptech',
-    name: '无人机与低空防务科技',
-    nameEn: 'Drones, eVTOL & Defense Tech',
+    name: '低空经济、eVTOL 与商用无人机',
+    nameEn: 'Low-Altitude Economy, eVTOL & Commercial Drones',
     primaryPattern:
-      /\b(anduril|shield ai|helsing|skydio|zipline|joby|archer aviation|beta technologies|hadrian|saronic|epirus|brinc|earendil robotics|ehang|亿航|峰飞航空|沃飞长空|小鹏汇天)\b|defense tech|autonomous defense|drone|uav\b|cuas|unmanned aerial|evtol|electric aircraft|air taxi|radar|counter-drone|hypersonic|low-altitude|warfighter|maritime defense|无人机|低空经济|eVTOL|飞行汽车|防务科技/i,
-    secondaryPattern: /aviation|unmanned system|tactical ai|autonomous vessel/i,
-    specificity: 96,
+      /\b(joby|archer aviation|beta technologies|skydrive|zipline|skydio|volocopter|lilium|ehang|heven aerotech|hevendrones|brinc|terra labo)\b|亿航|峰飞航空|沃飞长空|小鹏汇天|御风未来|时的科技|低空经济|eVTOL|飞行汽车|电动垂直起降|商用无人机|物流无人机|氢能无人机|evtol|electric aircraft|air taxi|low-altitude|commercial drone|delivery drone|hydrogen.*drone|autonomous uav.*civil/i,
+    secondaryPattern: /urban air mobility|drone delivery|aerial inspection|unmanned aviation/i,
+    excludePattern: /defense tech|warfighter|counter-drone|missile|munitions|hypersonic|battlefield/i,
+    specificity: 97,
+  },
+  {
+    id: 'frontier-defense-tech',
+    macroDomainId: 'frontier-deeptech',
+    name: '防务科技与自主安全系统',
+    nameEn: 'Defense Tech & Autonomous Security',
+    primaryPattern:
+      /\b(anduril|shield ai|helsing|castelion|mach industries|hadrian|saronic|epirus|tenna systems|earendil robotics|chaos industries|verge sense.*defense)\b|防务科技|国防科技|反无人机|频谱情报|自主防务|军工硬科技|defense tech|autonomous defense|counter-drone|\bcuas\b|hypersonic|warfighter|maritime defense|autonomous vessel.*defense|tactical ai|rf spectrum intelligence|electronic warfare|defense manufacturing/i,
+    secondaryPattern: /defense contractor|battlefield|military.*autonomous|missile defense/i,
+    specificity: 98,
   },
   {
     id: 'frontier-nuclear-fusion',
@@ -519,19 +609,31 @@ export const SUB_SECTORS: SubSectorSpec[] = [
     name: '可控核聚变与下一代核能',
     nameEn: 'Nuclear Fusion & Next-Gen Nuclear',
     primaryPattern:
-      /\b(commonwealth fusion|helion|tae technologies|zap energy|marvel fusion|pacific fusion|type one energy|oklo|kairos power|terrapower|x-energy|radiant nuclear|能量奇点|星环聚能|新奥聚变)\b|nuclear fusion|fusion energy|fusion reactor|tokamak|stellarator|small modular reactor|\bsmr\b|nuclear reactor|fission|microreactor|plasma physics|高温超导.*聚变|可控核聚变|核聚变|小型模块化反应堆|核能/i,
+      /\b(commonwealth fusion|helion|tae technologies|zap energy|marvel fusion|pacific fusion|type one energy|oklo|kairos power|terrapower|x-energy|radiant nuclear|helical fusion|kyoto fusioneering|nt-tao|first light fusion|tokamak energy|neo fusion|能量奇点|星环聚能|新奥聚变|聚变新能)\b|nuclear fusion|fusion energy|fusion reactor|tokamak|stellarator|small modular reactor|\bsmr\b|nuclear reactor|fission|microreactor|plasma physics|高温超导.*聚变|可控核聚变|核聚变|小型模块化反应堆|核能/i,
     secondaryPattern: /nuclear power|fusion power|advanced nuclear/i,
     specificity: 99,
   },
   {
-    id: 'frontier-energy-storage',
+    id: 'frontier-batteries-storage',
     macroDomainId: 'frontier-deeptech',
-    name: '新型储能、固态电池与清洁能源',
-    nameEn: 'Energy Storage, Solid-State Batteries & Clean Tech',
+    name: '固态电池、钠电与新型储能',
+    nameEn: 'Solid-State Batteries, Sodium-Ion & Grid Storage',
     primaryPattern:
-      /\b(quantumscape|sila nanotechnologies|form energy|factorial|ses ai|lyten|fervo energy|antora|rondo|electric hydrogen|twelve|climeworks|heirloom|base power|utilidata|卫蓝新能源|清陶能源|海辰储能)\b|solid-state battery|battery tech|energy storage|grid storage|electrolyzer|green hydrogen|geothermal|solar|photovoltaic|carbon capture|direct air capture|clean energy|climate tech|microgrid|power grid|power infrastructure|virtual power plant|固态电池|储能|新型储能|氢能|地热|光伏|清洁能源|智能电网/i,
-    secondaryPattern: /renewable energy|energy transition|decarbonization|grid resilience|utility scale/i,
-    specificity: 94,
+      /\b(quantumscape|sila nanotechnologies|form energy|factorial|ses ai|lyten|base power|powerx|nyobolt|verkor|hina battery|welion|qingtao|卫蓝新能源|清陶能源|中科海钠|海辰储能|太蓝新能源)\b|solid-state battery|sodium-ion battery|battery tech|battery cell|silicon anode|energy storage|grid storage|iron-air battery|fast-charging battery|microgrid|power grid|virtual power plant|固态电池|钠离子电池|钠电|新型储能|储能系统|长时储能|电池材料|分布式储能/i,
+    secondaryPattern: /lithium metal|electrolyte|bess\b|grid-scale storage|utility battery/i,
+    excludePattern: /hydrogen|electrolyzer|geothermal|carbon capture/i,
+    specificity: 96,
+  },
+  {
+    id: 'frontier-clean-energy-climate',
+    macroDomainId: 'frontier-deeptech',
+    name: '氢能、地热与碳捕集清洁能源',
+    nameEn: 'Hydrogen, Geothermal & Carbon Climate Tech',
+    primaryPattern:
+      /\b(fervo energy|antora|rondo|electric hydrogen|twelve|climeworks|heirloom|h2site|sunfire|intelligent energy|utilidata|alcemy)\b|electrolyzer|green hydrogen|hydrogen fuel cell|fuel cell|geothermal|enhanced geothermal|solar|photovoltaic|carbon capture|direct air capture|\bdac\b|low-carbon cement|clean energy|climate tech|thermal battery|氢能|电解槽|氢燃料电池|地热|光伏|钙钛矿|碳捕集|绿色氢能|脱碳/i,
+    secondaryPattern: /renewable energy|energy transition|decarbonization|clean fuel|e-fuel/i,
+    excludePattern: /solid-state battery|sodium-ion|lithium-ion/i,
+    specificity: 95,
   },
   {
     id: 'frontier-quantum',
@@ -539,20 +641,42 @@ export const SUB_SECTORS: SubSectorSpec[] = [
     name: '量子计算与前沿算力',
     nameEn: 'Quantum Computing & Frontier Compute',
     primaryPattern:
-      /\b(psiquantum|quantinuum|quera|atom computing|ionq|rigetti|pasqal|iqm|alice & bob|oxford ionics|riverlane|sandboxaq|xanadu|photonic inc|d-wave|nord quantique|universal quantum|origin quantum|本源量子|国盾量子|玻色量子)\b|quantum computing|quantum computer|qubit|fault-tolerant quantum|cryogenic|quantum networking|quantum cryptography|post-quantum|photonic computing|optical computing|analog computing|量子计算|量子比特|量子通信|光计算|类脑计算/i,
+      /\b(psiquantum|quantinuum|quera|atom computing|ionq|rigetti|pasqal|iqm|alice & bob|oxford ionics|riverlane|sandboxaq|xanadu|photonic inc|d-wave|nord quantique|universal quantum|origin quantum|nu quantum|quantum motion|quantum art|quantum machines|classiq|qedma|semiqon|quantumdiamonds|oxford quantum circuits|本源量子|国盾量子|玻色量子|图灵量子)\b|quantum computing|quantum computer|qubit|fault-tolerant quantum|cryogenic|quantum networking|quantum cryptography|post-quantum|quantum error correction|quantum sensor|photonic computing|optical computing|analog computing|量子计算|量子比特|量子纠错|量子传感|量子通信|光计算|类脑计算/i,
     secondaryPattern: /quantum|superconducting.*chip|trapped ion|neutral atom/i,
-    specificity: 97,
+    specificity: 98,
   },
   {
-    id: 'frontier-spatial-mobility',
+    id: 'frontier-spatial-xr',
     macroDomainId: 'frontier-deeptech',
-    name: '空间计算、脑机与智能出行',
-    nameEn: 'Spatial Computing, BCI & Autonomous Mobility',
+    name: '空间计算、AR 光学与 AI 可穿戴',
+    nameEn: 'Spatial Computing, XR Optics & AI Wearables',
     primaryPattern:
-      /\b(xreal|rokid|magic leap|even realities|brilliant labs|limitless|humane|rabbit|plaud|neuralink|synchron|precision neuroscience|paradromics|wayve|waabi|aurora|nuro|applied intuition|kodiak|torc|ponyai|weride|momenta|rivian|lucid|waymo|blue arbor|hapware|anoria|脑虎科技|强脑科技|雷鸟创新)\b|smart glasses|ar glasses|xr headset|waveguide|micro-oled|spatial computing|ai wearable|wearable device|wearable that|pendant|brain-computer interface|\bbci\b|neural interface|neuromuscular interface|autonomous vehicle|self-driving|autonomous truck|autonomous driving|lidar.*auto|electric vehicle|mobility tech|空间计算|AR眼镜|智能眼镜|可穿戴|脑机接口|自动驾驶|智能驾驶/i,
-    secondaryPattern: /consumer hardware|connected device|smart hardware|optics|haptics/i,
-    excludePattern: /insulin|hormone|hospital|clinical/i,
-    specificity: 93,
+      /\b(xreal|rokid|magic leap|even realities|brilliant labs|limitless|humane|rabbit|plaud|雷鸟创新|影目科技|莫界科技|灵伴科技|hapware|anoria)\b|smart glasses|ar glasses|xr headset|mixed reality|waveguide|micro-oled|micro-led.*ar|spatial computing|ai wearable|wearable device|wearable that|ai pendant|spatial optics|空间计算|AR眼镜|智能眼镜|光波导|头显|可穿戴|XR/i,
+    secondaryPattern: /consumer optics|haptic wearable|spatial display|augmented reality/i,
+    excludePattern: /brain-computer|\bbci\b|neural interface|autonomous vehicle|self-driving|insulin|hormone|hospital|clinical/i,
+    specificity: 96,
+  },
+  {
+    id: 'frontier-bci-neuro',
+    macroDomainId: 'frontier-deeptech',
+    name: '脑机接口（BCI）与神经科技',
+    nameEn: 'Brain-Computer Interfaces & NeuroTech',
+    primaryPattern:
+      /\b(neuralink|synchron|precision neuroscience|paradromics|blackrock neurotech|science corp|merge labs|inbrain neuroelectronics|脑虎科技|强脑科技|阶梯医疗|博睿康|术理创新|芯智达)\b|brain-computer interface|\bbci\b|neural interface|neuromuscular interface|brain implant|cortical implant|intracortical|ecog\b|eeg\b.*(interface|decode|prosthetic)|neurotechnology|neural decoding|脑机接口|侵入式脑机|非侵入式脑机|神经接口|脑电解码|柔性电极/i,
+    secondaryPattern: /neurotech|neural signal|brain-machine|neurostimulation/i,
+    excludePattern: /smart glasses|autonomous vehicle|self-driving/i,
+    specificity: 99,
+  },
+  {
+    id: 'frontier-autonomous-mobility',
+    macroDomainId: 'frontier-deeptech',
+    name: '智能出行与自动驾驶',
+    nameEn: 'Autonomous Vehicles & Smart Mobility',
+    primaryPattern:
+      /\b(wayve|waabi|aurora|nuro|applied intuition|kodiak|torc|ponyai|weride|momenta|rivian|lucid|waymo|candela|turing.*auto|turing inc|foretellix|毫末智行|卓驭|地平线|小马智行|文远知行|轻舟智航|元戎启行)\b|autonomous vehicle|self-driving|autonomous truck|autonomous driving|robotaxi|end-to-end driving|embodied driving|lidar.*auto|electric vehicle|electric hydrofoil|smart mobility|mobility tech|自动驾驶|智能驾驶|无人驾驶|车路协同|智驾|智能出行|电动水翼船/i,
+    secondaryPattern: /adas\b|vehicle autonomy|autonomous fleet|automotive ai/i,
+    excludePattern: /smart glasses|brain-computer|\bbci\b|drone|evtol|delivery robot/i,
+    specificity: 96,
   },
   {
     id: 'frontier-manufacturing-materials',
@@ -641,12 +765,22 @@ export const SUB_SECTORS: SubSectorSpec[] = [
     specificity: 91,
   },
   {
-    id: 'vert-workspace-saas',
+    id: 'vert-productivity-design',
     macroDomainId: 'vertical-apps',
-    name: '企业协同、设计与垂直行业软件',
-    nameEn: 'Enterprise Workspace, Design & Vertical SaaS',
+    name: '企业协同、知识检索与设计软件',
+    nameEn: 'Enterprise Workspace, Search & Design',
     primaryPattern:
-      /\b(notion|miro|figma|canva|webflow|framer|airtable|retool|coda|gamma|tome|loom|glean|guru|box|asana|monday|clickup|servicetitan|procore|toast|shopify|flexport|project44|samsara|marginedge|fora|easol)\b|collaboration|workspace|knowledge management|enterprise search|design tool|no-code|low-code|website builder|internal tool|productivity|supply chain software|freight|logistics platform|real estate|proptech|construction software|edtech|education|learning platform|recruiting|talent|hr tech|retail tech|ecommerce|hospitality|restaurant|travel advisor|vertical saas|enterprise saas|b2b saas|协同办公|知识库|无代码|垂直 SaaS|供应链软件|房产科技|教育科技/i,
+      /\b(notion|miro|figma|canva|webflow|framer|airtable|retool|coda|gamma|tome|loom|glean|guru|box|asana|monday|clickup|deepl|wrtn|linkup)\b|collaboration|workspace|knowledge management|enterprise search|ai search|design tool|no-code|low-code|website builder|internal tool|productivity|translation ai|协同办公|知识库|企业搜索|无代码|设计软件|AI 翻译/i,
+    secondaryPattern: /team productivity|document collaboration|creative tool/i,
+    specificity: 78,
+  },
+  {
+    id: 'vert-industry-saas',
+    macroDomainId: 'vertical-apps',
+    name: '供应链、教育、人力与垂直行业 SaaS',
+    nameEn: 'Supply Chain, EdTech, HR & Vertical SaaS',
+    primaryPattern:
+      /\b(servicetitan|procore|toast|shopify|flexport|project44|samsara|marginedge|fora|easol|mathpresso|qanda)\b|supply chain software|freight|logistics platform|real estate|proptech|construction software|edtech|education|learning platform|recruiting|talent|hr tech|retail tech|ecommerce|hospitality|restaurant|travel advisor|vertical saas|enterprise saas|b2b saas|垂直 SaaS|供应链软件|房产科技|教育科技|人力科技/i,
     secondaryPattern: /enterprise software|workflow software|business software|operations platform|saas/i,
     specificity: 70,
   },
@@ -672,7 +806,7 @@ const FALLBACK_SUB_SECTOR_BY_DOMAIN_ID: Record<string, string> = {
   'dev-agent': 'Agent 编排、运行时与沙盒',
   'frontier-deeptech': '先进制造与工业新材料',
   'security-fintech': '金融科技、支付与企业财资',
-  'vertical-apps': '企业协同、设计与垂直行业软件',
+  'vertical-apps': '供应链、教育、人力与垂直行业 SaaS',
 };
 
 function countMatches(pattern: RegExp, text: string): number {
@@ -776,13 +910,13 @@ export function classifySubSectorFirst(
     (options?.restrictedDomainId && MACRO_DOMAIN_BY_ID[options.restrictedDomainId]) ||
     MACRO_DOMAIN_BY_ID['vertical-apps'];
   const fallbackSubName =
-    FALLBACK_SUB_SECTOR_BY_DOMAIN_ID[fallbackDomain.id] ?? '企业协同、设计与垂直行业软件';
+    FALLBACK_SUB_SECTOR_BY_DOMAIN_ID[fallbackDomain.id] ?? '供应链、教育、人力与垂直行业 SaaS';
   const fallbackSub = SUB_SECTOR_BY_NAME[fallbackSubName];
 
   return {
     macroDomainId: fallbackDomain.id,
     macroDomain: fallbackDomain.name,
-    subSectorId: fallbackSub?.id ?? 'vert-workspace-saas',
+    subSectorId: fallbackSub?.id ?? 'vert-industry-saas',
     subSector: fallbackSubName,
     score: bestScore,
     isGenericFallback: true,

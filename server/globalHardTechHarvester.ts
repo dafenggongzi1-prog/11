@@ -5,6 +5,7 @@ import {
   buildGlobalInstitutionCoverageGraph,
   evaluateExitExclusion,
   GLOBAL_EXIT_EXCLUSION_LEDGER,
+  GLOBAL_REGISTRY_VERIFICATION_MATRIX,
   gradeDealConfidence,
   HARVEST_ROOT_CAUSE_DIAGNOSTICS,
   matchGlobalTop300Institutions,
@@ -18,6 +19,7 @@ import {
   convertGlobalCatalogEntryToSeedEntry,
   GLOBAL_HARDTECH_BENCHMARK_CATALOG,
 } from '../src/lib/globalHardTechCatalog';
+import { humanizeEditorialCopy } from '../src/lib/editorialVoice';
 
 export interface GlobalFeedChannelSpec {
   id: string;
@@ -91,10 +93,24 @@ export const GLOBAL_6REGION_FEED_CHANNELS: GlobalFeedChannelSpec[] = [
     language: 'ja',
   },
   {
+    id: 'jp-prtimes',
+    region: 'JP',
+    name: 'PR TIMES Japan HardTech & Startup RSS (JP)',
+    url: 'https://prtimes.jp/index.rdf',
+    language: 'ja',
+  },
+  {
     id: 'kr-hardtech-gnews',
     region: 'KR',
     name: 'Korea DeepTech / AI Semiconductor Funding (KR)',
     url: 'https://news.google.com/rss/search?q=%ED%88%AC%EC%9E%90+%EC%9C%A0%EC%B9%98+AI+%EB%B0%98%EB%8F%84%EC%B2%B4+%EB%A1%9C%EB%B4%87&hl=ko&gl=KR&ceid=KR:ko',
+    language: 'ko',
+  },
+  {
+    id: 'kr-platum',
+    region: 'KR',
+    name: 'Platum Korea Startup Funding RSS (KR)',
+    url: 'https://platum.kr/feed',
     language: 'ko',
   },
   {
@@ -476,17 +492,31 @@ export function buildGlobalHardTechDiagnosticsSnapshot(
 ): {
   coverageGraph: GlobalInstitutionCoverageGraph;
   rootCauses: typeof HARVEST_ROOT_CAUSE_DIAGNOSTICS;
+  registryVerificationMatrix: typeof GLOBAL_REGISTRY_VERIFICATION_MATRIX;
+  benchmarkCatalogCounts: { total: number; main: number; supplementary: number };
   exclusionLedgerCount: number;
   exclusionSample: typeof GLOBAL_EXIT_EXCLUSION_LEDGER;
   feedChannels: GlobalFeedChannelSpec[];
   lastHarvest: Omit<PersistedGlobalHardTechFile, 'entries'> | null;
 } {
+  const mainCount = GLOBAL_HARDTECH_BENCHMARK_CATALOG.filter((i) => !i.isSupplementary).length;
+  const suppCount = GLOBAL_HARDTECH_BENCHMARK_CATALOG.filter((i) => Boolean(i.isSupplementary)).length;
   return {
     coverageGraph: buildGlobalInstitutionCoverageGraph(companies),
     rootCauses: HARVEST_ROOT_CAUSE_DIAGNOSTICS,
+    registryVerificationMatrix: GLOBAL_REGISTRY_VERIFICATION_MATRIX,
+    benchmarkCatalogCounts: {
+      total: GLOBAL_HARDTECH_BENCHMARK_CATALOG.length,
+      main: mainCount,
+      supplementary: suppCount,
+    },
     exclusionLedgerCount: GLOBAL_EXIT_EXCLUSION_LEDGER.length,
     exclusionSample: GLOBAL_EXIT_EXCLUSION_LEDGER,
     feedChannels: GLOBAL_6REGION_FEED_CHANNELS,
     lastHarvest: lastMeta,
   };
+}
+
+export function humanizeHarvesterNote(note: string): string {
+  return humanizeEditorialCopy(note);
 }

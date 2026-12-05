@@ -76,6 +76,54 @@ export const AdminAgentHubView: React.FC<AdminAgentHubViewProps> = ({ onDataUpda
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const [autopilotBusy, setAutopilotBusy] = useState(false);
+  const [humanizeBusy, setHumanizeBusy] = useState(false);
+
+  const handleRunAutoHumanize = async () => {
+    setHumanizeBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await siteAgentsApi.runAutoHumanize();
+      const total = res.polishedCompanies + res.polishedClaims + res.polishedSignals;
+      setNotice(
+        total > 0
+          ? `全库去 AI 味自动润色完成：优化 ${res.polishedCompanies} 家公司简介、${res.polishedClaims} 条论断与 ${res.polishedSignals} 条信号（原文引用 0 改动），文案健康均分 ${res.beforeHealth.avgScore} → ${res.afterHealth.avgScore}/100。`
+          : `全库去 AI 味抽检通过：当前均分 ${res.afterHealth.avgScore}/100（通过率 ${res.afterHealth.passRatePct}%），暂未发现需要改写的套话。`,
+      );
+      await loadStatus();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '执行全库去 AI 味润色失败');
+    } finally {
+      setHumanizeBusy(false);
+    }
+  };
+
+  const handleToggleAutopilotLive = async (nextEnabled: boolean, intervalMinutes?: number) => {
+    setAutopilotBusy(true);
+    setErrorMsg(null);
+    try {
+      const res = await siteAgentsApi.toggleAutopilot(
+        nextEnabled,
+        intervalMinutes ?? draftConfig?.scheduleIntervalMinutes ?? 120,
+      );
+      setDraftConfig(res.config);
+      setPayload((prev) =>
+        prev
+          ? { ...prev, config: res.config, autopilotStatus: res.autopilotStatus }
+          : prev,
+      );
+      setNotice(
+        nextEnabled
+          ? `已启动服务端 Autopilot 定时自治巡检（每 ${res.autopilotStatus?.intervalMinutes ?? 120} 分钟执行一轮）。`
+          : '已暂停服务端 Autopilot 定时巡检定时器。',
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '切换 Autopilot 失败');
+    } finally {
+      setAutopilotBusy(false);
+    }
+  };
+
   const handleSaveConfig = async () => {
     if (!draftConfig) return;
     setSaving(true);
@@ -83,10 +131,10 @@ export const AdminAgentHubView: React.FC<AdminAgentHubViewProps> = ({ onDataUpda
     try {
       const res = await siteAgentsApi.updateConfig(draftConfig);
       setDraftConfig(res.config);
-      setPayload((prev) => (prev ? { ...prev, config: res.config } : prev));
+      await loadStatus();
       setNotice(
         t(
-          '已保存模型 API 路由与多 Agent 编排配置。',
+          '已保存模型 API 路由与多 Agent 编排配置（Autopilot 调度器已同步）。',
           'Saved model API routing & multi-agent orchestrator settings.',
         ),
       );
@@ -251,7 +299,16 @@ export const AdminAgentHubView: React.FC<AdminAgentHubViewProps> = ({ onDataUpda
 
   if (!payload || !draftConfig) return null;
 
-  const { adapters, customProviders = [], harnesses = [], telemetry, runs } = payload;
+  const {
+    adapters,
+    customProviders = [],
+    harnesses = [],
+    autopilotStatus,
+    wiredPipelines = [],
+    editorialVoice,
+    telemetry,
+    runs,
+  } = payload;
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-8 space-y-8">
@@ -347,6 +404,122 @@ export const AdminAgentHubView: React.FC<AdminAgentHubViewProps> = ({ onDataUpda
         ))}
       </div>
 
+      {/* Live Wired Pipelines & Real Autopilot Runtime Status */}
+      {(wiredPipelines.length > 0 || autopilotStatus || editorialVoice) && (
+        <section
+          data-testid="agent-wired-pipelines"
+          className="border border-[#dcd8cf] bg-[#faf8f4] p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#121212]">
+                <CheckCircle2 className="w-4 h-4 text-[#0f6e6a]" />
+                <span>底层管线实时联通状态（已接通 WF-07 / WF-06 / WF-05 / WF-00 / 去AI味 / 每日宝藏）</span>
+              </span>
+              {editorialVoice && (
+                <span className="px-2 py-0.5 text-[10.5px] font-data font-bold bg-[#ebf5f4] text-[#0f6e6a] border border-[#0f6e6a]/30">
+                  去AI味引擎 {editorialVoice.passRatePct}% 通过 · {editorialVoice.activeRuleCount} 条规则
+                </span>
+              )}
+            </div>
+
+            {autopilotStatus && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span
+                  data-testid="autopilot-status-badge"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 font-data text-[11px] font-bold border ${
+                    autopilotStatus.active
+                      ? 'bg-[#ebf5f4] text-[#0f6e6a] border-[#0f6e6a]/40'
+                      : 'bg-white text-[#666] border-[#dcd8cf]'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      autopilotStatus.active ? 'bg-[#0f6e6a] animate-pulse' : 'bg-[#aaa]'
+                    }`}
+                  />
+                  <span>
+                    {autopilotStatus.active
+                      ? `Autopilot 运行中 · 每 ${autopilotStatus.intervalMinutes} 分钟 · 累计 ${autopilotStatus.totalAutopilotRuns} 次`
+                      : 'Autopilot 定时调度已暂停'}
+                  </span>
+                </span>
+                <select
+                  aria-label="Autopilot 巡检周期"
+                  value={draftConfig.scheduleIntervalMinutes}
+                  onChange={(e) => {
+                    const mins = Number(e.target.value);
+                    setDraftConfig((prev) =>
+                      prev ? { ...prev, scheduleIntervalMinutes: mins } : prev,
+                    );
+                    if (autopilotStatus.active) {
+                      void handleToggleAutopilotLive(true, mins);
+                    }
+                  }}
+                  className="px-2 py-1 text-[11px] font-data border border-[#121212] bg-white"
+                >
+                  <option value={30}>每 30 分钟</option>
+                  <option value={60}>每 60 分钟</option>
+                  <option value={120}>每 120 分钟</option>
+                  <option value={360}>每 6 小时</option>
+                </select>
+                <button
+                  type="button"
+                  data-testid="autopilot-toggle-btn"
+                  disabled={autopilotBusy}
+                  onClick={() => void handleToggleAutopilotLive(!autopilotStatus.active)}
+                  className={`px-3 py-1 text-[11px] font-bold cursor-pointer disabled:opacity-50 ${
+                    autopilotStatus.active
+                      ? 'bg-white text-[#e3120b] border border-[#e3120b] hover:bg-[#fdeceb]'
+                      : 'bg-[#0f6e6a] text-white hover:bg-[#0b5652]'
+                  }`}
+                >
+                  {autopilotBusy
+                    ? '切换中…'
+                    : autopilotStatus.active
+                      ? '暂停定时巡检'
+                      : '启动 Autopilot'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="auto-humanize-btn"
+                  disabled={humanizeBusy}
+                  onClick={() => void handleRunAutoHumanize()}
+                  className="px-3 py-1 text-[11px] font-bold bg-[#131327] text-white hover:bg-[#2a2a4c] disabled:opacity-50 cursor-pointer"
+                >
+                  {humanizeBusy ? '正在润色全库…' : '一键全库去 AI 味润色'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {wiredPipelines.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+              {wiredPipelines.map((pipe) => (
+                <div
+                  key={pipe.id}
+                  className="bg-white border border-[#e4dfd4] px-3 py-2 text-[11px] space-y-0.5"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="font-bold text-[#121212] truncate">{pipe.labelZh}</span>
+                    <span
+                      className={`px-1.5 py-0.5 text-[9.5px] font-bold shrink-0 ${
+                        pipe.status === 'CONNECTED'
+                          ? 'bg-[#ebf5f4] text-[#0f6e6a]'
+                          : 'bg-[#f1efe9] text-[#666]'
+                      }`}
+                    >
+                      {pipe.status === 'CONNECTED' ? '已联通' : '待命'}
+                    </span>
+                  </div>
+                  <p className="text-[10.5px] text-[#666] leading-snug">{pipe.detailZh}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Section 1: Server-Side Model API Adapter Registry */}
       <section className="border border-[#121212] bg-white">
         <div className="px-5 py-4 bg-[#131327] text-white flex flex-wrap items-center justify-between gap-3">
@@ -368,21 +541,43 @@ export const AdminAgentHubView: React.FC<AdminAgentHubViewProps> = ({ onDataUpda
             <label className="inline-flex items-center gap-1.5">
               <span className="text-white/75">{t('总控主模型:', 'Master Model:')}</span>
               <select
-                value={draftConfig.masterModelSlot}
-                onChange={(e) =>
-                  setDraftConfig((prev) =>
-                    prev
-                      ? { ...prev, masterModelSlot: e.target.value as ModelAdapterSlotId }
-                      : prev,
-                  )
+                value={
+                  draftConfig.masterCustomProviderId
+                    ? `custom:${draftConfig.masterCustomProviderId}`
+                    : draftConfig.masterModelSlot
                 }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDraftConfig((prev) => {
+                    if (!prev) return prev;
+                    if (val.startsWith('custom:')) {
+                      return { ...prev, masterCustomProviderId: val.slice('custom:'.length) };
+                    }
+                    return {
+                      ...prev,
+                      masterModelSlot: val as ModelAdapterSlotId,
+                      masterCustomProviderId: undefined,
+                    };
+                  });
+                }}
                 className="px-2 py-1 bg-white text-[#121212] font-semibold"
               >
-                {adapters.map((a) => (
-                  <option key={a.slotId} value={a.slotId}>
-                    {a.modelId} ({a.configured ? t('已就绪', 'Ready') : t('待配置', 'Unset')})
-                  </option>
-                ))}
+                <optgroup label="内置服务端适配槽">
+                  {adapters.map((a) => (
+                    <option key={a.slotId} value={a.slotId}>
+                      {a.modelId} ({a.configured ? t('已就绪', 'Ready') : t('待配置', 'Unset')})
+                    </option>
+                  ))}
+                </optgroup>
+                {customProviders.length > 0 && (
+                  <optgroup label="自定义模型供应商（直连 HTTP）">
+                    {customProviders.map((cp) => (
+                      <option key={cp.id} value={`custom:${cp.id}`}>
+                        {cp.name} · {cp.defaultModel}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </label>
             <button

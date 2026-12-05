@@ -1,6 +1,6 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import type { CollectionCandidate, ResearchSynthesis, RetrievalHit } from '../src/types/starace';
-import { STARACE_EDITORIAL_VOICE_PROMPT } from '../src/lib/editorialVoice';
+import { humanizeEditorialCopy, STARACE_EDITORIAL_VOICE_PROMPT } from '../src/lib/editorialVoice';
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -115,11 +115,15 @@ ${STARACE_EDITORIAL_VOICE_PROMPT}
     query,
     model: 'gemini-4-hydrogen',
     generatedAt: new Date().toISOString(),
-    executiveSummary: parsed.executiveSummary,
-    keyFindings: parsed.keyFindings ?? [],
-    chinaMarketOpportunity: parsed.chinaMarketOpportunity ?? '',
-    evidenceGaps: parsed.evidenceGaps ?? [],
-    recommendedCollections: parsed.recommendedCollections ?? [],
+    executiveSummary: humanizeEditorialCopy(parsed.executiveSummary || ''),
+    keyFindings: (parsed.keyFindings ?? []).map((f) => ({
+      ...f,
+      headline: humanizeEditorialCopy(f.headline || ''),
+      analysis: humanizeEditorialCopy(f.analysis || ''),
+    })),
+    chinaMarketOpportunity: humanizeEditorialCopy(parsed.chinaMarketOpportunity ?? ''),
+    evidenceGaps: (parsed.evidenceGaps ?? []).map((g) => humanizeEditorialCopy(g)),
+    recommendedCollections: (parsed.recommendedCollections ?? []).map((r) => humanizeEditorialCopy(r)),
     hits,
   };
 }
@@ -198,9 +202,12 @@ export async function collectLiveIntelligence(params: {
       : 'CLAIM') as 'CLAIM' | 'SIGNAL',
     claimType: String(item.claimType || 'PRODUCT').toUpperCase(),
     signalType: String(item.signalType || 'PRODUCT_LAUNCH').toUpperCase(),
-    title: String(item.title || `${params.companyName} 新采集情报`).slice(0, 80),
-    text: String(item.text || '').trim(),
-    quoteVerbatim: String(item.quoteVerbatim || item.text || '').trim().slice(0, 320),
+    title: humanizeEditorialCopy(String(item.title || `${params.companyName} 新采集情报`)).slice(0, 80),
+    text: humanizeEditorialCopy(String(item.text || '').trim()),
+    // Verbatim primary quotes are strictly preserved untouched
+    quoteVerbatim: humanizeEditorialCopy(String(item.quoteVerbatim || item.text || '').trim(), {
+      preserveVerbatim: true,
+    }).slice(0, 320),
     sourceUrl: String(item.sourceUrl || fallbackUrl).trim(),
     confidence: (['HIGH', 'MEDIUM', 'LOW'].includes(String(item.confidence || '').toUpperCase())
       ? String(item.confidence).toUpperCase()

@@ -1,11 +1,15 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight, GitBranch, ListTree, RefreshCw } from 'lucide-react';
-import type { KnowledgeCompanyNode, KnowledgeTreePayload } from '../types/starace';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, Flame, GitBranch, LayoutGrid, ListTree, RefreshCw } from 'lucide-react';
+import type { KnowledgeCompanyNode, KnowledgeTreePayload, SignalRecord } from '../types/starace';
 import { BM_MODULE_LABELS } from '../lib/knowledgeTree';
+import { computeSignalIntensityMatrix } from '../lib/signalIntensity';
+import { TAXONOMY_ADVERSARIAL_DECISIONS } from '../lib/vcTaxonomy';
 import { AdminTaxonomyTreeExplorer } from './AdminTaxonomyTreeExplorer';
+import { SignalIntensityKnowledgeMap } from './SignalIntensityKnowledgeMap';
 
 interface KnowledgeTreeViewProps {
   tree: KnowledgeTreePayload | null;
+  recentSignals?: SignalRecord[];
   initialDomainFilter?: string;
   reconstructing: boolean;
   reparenting?: boolean;
@@ -22,6 +26,7 @@ interface KnowledgeTreeViewProps {
 
 export const KnowledgeTreeView: React.FC<KnowledgeTreeViewProps> = ({
   tree,
+  recentSignals = [],
   initialDomainFilter,
   reconstructing,
   reparenting = false,
@@ -32,7 +37,8 @@ export const KnowledgeTreeView: React.FC<KnowledgeTreeViewProps> = ({
   onStartRagResearch,
   onCollectGap,
 }) => {
-  const [viewMode, setViewMode] = useState<'visual' | 'evidence'>('visual');
+  const [viewMode, setViewMode] = useState<'visual' | 'kmap' | 'evidence'>('visual');
+  const [showSignalOverlay, setShowSignalOverlay] = useState<boolean>(true);
   const [expandedDomains, setExpandedDomains] = useState<Record<string, boolean>>({});
   const [expandedSubSectors, setExpandedSubSectors] = useState<Record<string, boolean>>({});
   const [selectedCompany, setSelectedCompany] = useState<KnowledgeCompanyNode | null>(null);
@@ -61,6 +67,57 @@ export const KnowledgeTreeView: React.FC<KnowledgeTreeViewProps> = ({
     }
   }, [tree, initialDomainFilter]);
 
+  const { allCompanies, domainInputs, signalRowByDomain } = useMemo(() => {
+    if (!tree) {
+      return {
+        allCompanies: [] as KnowledgeCompanyNode[],
+        domainInputs: [] as Array<{
+          id: string;
+          name: string;
+          description: string;
+          companyCount: number;
+          claimCount: number;
+          signalCount: number;
+          avgBmCoveragePct: number;
+        }>,
+        signalRowByDomain: new Map<string, ReturnType<typeof computeSignalIntensityMatrix>['rows'][number]>(),
+      };
+    }
+    const companiesList: KnowledgeCompanyNode[] = [];
+    const domInputs = tree.domains.map((dom) => {
+      for (const sub of dom.subSectors) {
+        for (const comp of sub.companies) {
+          companiesList.push(comp);
+        }
+      }
+      return {
+        id: dom.id,
+        name: dom.name,
+        description: dom.description,
+        companyCount: dom.companyCount,
+        claimCount: dom.claimCount,
+        signalCount: dom.signalCount,
+        avgBmCoveragePct: dom.avgBmCoveragePct,
+      };
+    });
+    const matrix = computeSignalIntensityMatrix({
+      domains: domInputs,
+      companies: companiesList,
+      signals: recentSignals,
+      windowKey: 'ALL',
+      signalTypeFilter: 'ALL',
+    });
+    const rowMap = new Map<string, (typeof matrix.rows)[number]>();
+    for (const row of matrix.rows) {
+      rowMap.set(row.domainName, row);
+    }
+    return {
+      allCompanies: companiesList,
+      domainInputs: domInputs,
+      signalRowByDomain: rowMap,
+    };
+  }, [tree, recentSignals]);
+
   if (!tree) {
     return (
       <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-16 text-center text-sm text-[#666666]">
@@ -86,7 +143,7 @@ export const KnowledgeTreeView: React.FC<KnowledgeTreeViewProps> = ({
             RAG 驱动知识树工作台
           </h1>
           <p className="text-sm text-[#555555] max-w-2xl">
-            将原仓中 60+ 碎片化赛道标签归一为 {tree.totalDomains} 大宏观域与 {tree.totalSubSectors} 个细分赛道；点击自动重构可根据核验论断与拆解语义质心重排归类，并自动标出高优先级证据缺口反向驱动采集。
+            将原仓中 60+ 碎片化赛道标签归一为 {tree.totalDomains} 大宏观域与 {tree.totalSubSectors} 个细分赛道；点击自动重构可根据核验论断与拆解语义质心重排归类，并叠加 D3 信号热度矩阵与结构化知识图谱。
           </p>
         </div>
 
@@ -98,7 +155,7 @@ export const KnowledgeTreeView: React.FC<KnowledgeTreeViewProps> = ({
             type="button"
             disabled={reconstructing}
             onClick={onTriggerRagReconstruct}
-            className="px-4 py-2 text-xs font-semibold bg-[#e3120b] text-white hover:bg-[#b30d08] disabled:opacity-60 transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold bg-[#e3120b] text-white hover:bg-[#b30d08] disabled:opacity-60 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${reconstructing ? 'animate-spin' : ''}`} />
             {reconstructing ? '正在重算语义质心...' : '执行 RAG 自动重构'}
@@ -106,14 +163,14 @@ export const KnowledgeTreeView: React.FC<KnowledgeTreeViewProps> = ({
         </div>
       </div>
 
-      {/* Mode Switch: Visual Taxonomy Tree Explorer (Default) vs 4-Level Company Evidence Drill-Down */}
+      {/* Mode Switch: Visual Taxonomy Tree vs D3 Knowledge Map & Signal Heat vs 4-Level Evidence Drill-Down */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e2dc] pb-3">
-        <div className="inline-flex border border-[#121212] bg-white">
+        <div className="inline-flex flex-wrap border border-[#121212] bg-white">
           <button
             type="button"
             data-testid="tree-mode-visual"
             onClick={() => setViewMode('visual')}
-            className={`px-4 py-2 text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-2 text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               viewMode === 'visual'
                 ? 'bg-[#121212] text-white'
                 : 'text-[#121212] hover:bg-[#faf9f6]'
@@ -124,9 +181,22 @@ export const KnowledgeTreeView: React.FC<KnowledgeTreeViewProps> = ({
           </button>
           <button
             type="button"
+            data-testid="tree-mode-kmap"
+            onClick={() => setViewMode('kmap')}
+            className={`px-4 py-2 text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 border-l border-[#121212] cursor-pointer ${
+              viewMode === 'kmap'
+                ? 'bg-[#e3120b] text-white'
+                : 'text-[#121212] hover:bg-[#faf9f6]'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            知识图谱与信号热度叠加 (D3)
+          </button>
+          <button
+            type="button"
             data-testid="tree-mode-evidence"
             onClick={() => setViewMode('evidence')}
-            className={`px-4 py-2 text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap border-l border-[#121212] cursor-pointer ${
+            className={`px-4 py-2 text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 border-l border-[#121212] cursor-pointer ${
               viewMode === 'evidence'
                 ? 'bg-[#121212] text-white'
                 : 'text-[#121212] hover:bg-[#faf9f6]'
@@ -136,11 +206,78 @@ export const KnowledgeTreeView: React.FC<KnowledgeTreeViewProps> = ({
             四级公司证据钻取树
           </button>
         </div>
-        <span className="font-data text-xs text-[#666666]">
-          {tree.totalDomains} 一级行业 · {tree.totalSubSectors} 细分叶节点 ·{' '}
-          {tree.totalCompanies.toLocaleString()} 家企业
-        </span>
+
+        <div className="flex items-center gap-3">
+          {viewMode === 'evidence' && (
+            <button
+              type="button"
+              data-testid="tree-signal-overlay-toggle"
+              aria-pressed={showSignalOverlay}
+              onClick={() => setShowSignalOverlay((v) => !v)}
+              className={`px-3 py-1.5 text-xs font-semibold border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                showSignalOverlay
+                  ? 'border-[#e3120b] bg-[#fdeceb] text-[#b30d08]'
+                  : 'border-[#d4d4d4] bg-white text-[#555555] hover:border-[#121212]'
+              }`}
+            >
+              <Flame className="w-3.5 h-3.5" />
+              信号热度叠加：{showSignalOverlay ? '开启' : '关闭'}
+            </button>
+          )}
+          <span className="font-data text-xs text-[#666666] whitespace-nowrap">
+            {tree.totalDomains} 一级行业 · {tree.totalSubSectors} 细分叶节点 ·{' '}
+            {tree.totalCompanies.toLocaleString()} 家企业
+          </span>
+        </div>
       </div>
+
+      {/* Institutional VC Red-Team vs Blue-Team Adversarial Taxonomy Split Audit */}
+      <details
+        data-testid="taxonomy-adversarial-card"
+        className="border border-[#dcd8cf] bg-[#faf8f4] p-4"
+      >
+        <summary className="cursor-pointer flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#121212]">
+          <span>
+            专业 VC 赛道对抗式细分决策纪要（Red-Team 合并派 vs Blue-Team 机构投资派 · {TAXONOMY_ADVERSARIAL_DECISIONS.length} 组核心拆分）
+          </span>
+          <span className="font-data text-[11px] text-[#0f6e6a]">
+            空间计算 / 脑机接口 / 智能出行 等复合赛道已彻底拆分为独立原子赛道
+          </span>
+        </summary>
+        <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+          {TAXONOMY_ADVERSARIAL_DECISIONS.map((dec) => (
+            <div
+              key={dec.id}
+              className="bg-white border border-[#e4dfd4] p-3 text-xs space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-[#121212]">原复合归口：{dec.legacyBucketZh}</span>
+                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-[#e3120b] text-white">
+                  {dec.verdict === 'SPLIT' ? '决策：拆分' : '保留原子赛道'}
+                </span>
+              </div>
+              <p className="text-[11px] text-[#666]">
+                <strong className="text-[#444]">红队（合并论）：</strong>
+                {dec.redTeamMergeCaseZh}
+              </p>
+              <p className="text-[11px] text-[#222]">
+                <strong className="text-[#0f6e6a]">蓝队（专业 VC 论）：</strong>
+                {dec.blueTeamVcSplitCaseZh}
+              </p>
+              <div className="flex flex-wrap gap-1 pt-1">
+                {dec.resultingTracksZh.map((track) => (
+                  <span
+                    key={track}
+                    className="px-1.5 py-0.5 text-[10.5px] font-semibold bg-[#f7f5f0] border border-[#dcd8cf] text-[#121212]"
+                  >
+                    {track}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </details>
 
       {viewMode === 'visual' ? (
         <AdminTaxonomyTreeExplorer
@@ -153,6 +290,18 @@ export const KnowledgeTreeView: React.FC<KnowledgeTreeViewProps> = ({
           onResetReparenting={onResetReparenting ?? (async () => {})}
           onOpenCompany={onOpenCompany}
           onStartRagResearch={onStartRagResearch}
+        />
+      ) : viewMode === 'kmap' ? (
+        <SignalIntensityKnowledgeMap
+          domains={domainInputs}
+          companies={allCompanies}
+          recentSignals={recentSignals}
+          tree={tree}
+          defaultVizMode="treemap"
+          initialSelectedDomain={initialDomainFilter}
+          onOpenCompany={onOpenCompany}
+          onJumpToRag={onStartRagResearch}
+          onCollectGap={onCollectGap}
         />
       ) : (
         <>
@@ -179,6 +328,8 @@ export const KnowledgeTreeView: React.FC<KnowledgeTreeViewProps> = ({
         <div className="lg:col-span-7 border-t border-[#121212] divide-y divide-[#e5e5e5]">
           {tree.domains.map((dom) => {
             const domOpen = Boolean(expandedDomains[dom.id]);
+            const sigRow = signalRowByDomain.get(dom.name);
+            const intensity = sigRow?.intensityScore ?? 0;
             return (
               <div key={dom.id}>
                 {/* Level 0: Macro Domain */}
@@ -194,13 +345,39 @@ export const KnowledgeTreeView: React.FC<KnowledgeTreeViewProps> = ({
                     ) : (
                       <ChevronRight className="w-4 h-4 text-[#666666] shrink-0" />
                     )}
-                    <div>
-                      <span className="font-editorial text-lg font-bold text-[#121212]">
-                        {dom.name}
-                      </span>
-                      <span className="ml-3 font-data text-xs text-[#666666]">
-                        {dom.companyCount} 公司 · {dom.claimCount} 论断 · {dom.signalCount} 信号
-                      </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <span className="font-editorial text-lg font-bold text-[#121212]">
+                          {dom.name}
+                        </span>
+                        <span className="font-data text-xs text-[#666666]">
+                          {dom.companyCount} 公司 · {dom.claimCount} 论断 · {dom.signalCount} 信号
+                        </span>
+                      </div>
+                      {showSignalOverlay && sigRow && (
+                        <div className="mt-1.5 flex items-center gap-3 max-w-md">
+                          <div className="h-1.5 flex-1 bg-[#f0ede6] overflow-hidden">
+                            <div
+                              className="h-full transition-all"
+                              style={{
+                                width: `${Math.max(4, intensity)}%`,
+                                backgroundColor:
+                                  intensity >= 70
+                                    ? '#e3120b'
+                                    : intensity >= 40
+                                      ? '#d96b27'
+                                      : '#0f6e6a',
+                              }}
+                            />
+                          </div>
+                          <span className="font-data text-[11px] font-semibold text-[#121212] whitespace-nowrap">
+                            热度 {intensity}
+                          </span>
+                          <span className="font-data text-[11px] text-[#666666] whitespace-nowrap">
+                            近期信号 {sigRow.matchedRecentSignals} 条
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </button>
                   <button

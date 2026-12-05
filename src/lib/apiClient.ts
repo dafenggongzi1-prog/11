@@ -366,6 +366,111 @@ export const siteAgentsApi = {
       message: string;
     }>(resp, '供应商连通性测试失败');
   },
+
+  async toggleAutopilot(enabled: boolean, intervalMinutes?: number) {
+    const resp = await apiFetch('/api/admin/agents/autopilot', {
+      method: 'POST',
+      body: JSON.stringify({
+        enabled,
+        ...(typeof intervalMinutes === 'number' ? { intervalMinutes } : {}),
+      }),
+    });
+    return parseJsonOrThrow<{
+      config: import('../types/starace').SiteOrchestratorConfig;
+      autopilotStatus: import('../types/starace').SiteOrchestratorPayload['autopilotStatus'];
+    }>(resp, '切换 Autopilot 巡检调度失败');
+  },
+
+  async runAutoHumanize() {
+    const resp = await apiFetch('/api/admin/editorial/auto-humanize', {
+      method: 'POST',
+    });
+    return parseJsonOrThrow<{
+      polishedCompanies: number;
+      polishedClaims: number;
+      polishedSignals: number;
+      beforeHealth: { avgScore: number; passRatePct: number; sampledCount: number; passedCount: number };
+      afterHealth: { avgScore: number; passRatePct: number; sampledCount: number; passedCount: number };
+      sampleChanges: Array<{ companyName: string; before: string; after: string }>;
+    }>(resp, '执行全库去 AI 味自动润色失败');
+  },
+};
+
+export const collectTelemetryApi = {
+  async get() {
+    const resp = await apiFetch('/api/admin/collect/module-telemetry');
+    return parseJsonOrThrow<import('../types/starace').CollectModuleTelemetryPayload>(
+      resp,
+      '加载底层采集模块运行监控失败',
+    );
+  },
+};
+
+export const adminPermissionsApi = {
+  async list() {
+    const resp = await apiFetch('/api/admin/permissions/accounts');
+    return parseJsonOrThrow<{
+      accounts: import('../types/starace').AdminAccountSummary[];
+      auditLogs: import('../types/starace').AdminPermissionAuditLog[];
+    }>(resp, '加载后台管理账号与权限矩阵失败');
+  },
+
+  async create(input: {
+    displayName: string;
+    email: string;
+    phone?: string;
+    password: string;
+    rolePreset?: import('../lib/adminPermissions').AdminRolePreset;
+    permissions?: import('../lib/adminPermissions').AdminPermissionKey[];
+    note?: string;
+  }) {
+    const resp = await apiFetch('/api/admin/permissions/accounts', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return parseJsonOrThrow<{
+      account: import('../types/starace').AdminAccountSummary;
+      auditLog: import('../types/starace').AdminPermissionAuditLog;
+    }>(resp, '开通后台管理账号失败');
+  },
+
+  async update(
+    id: string,
+    patch: {
+      displayName?: string;
+      rolePreset?: import('../lib/adminPermissions').AdminRolePreset;
+      permissions?: import('../lib/adminPermissions').AdminPermissionKey[];
+      disabled?: boolean;
+      note?: string;
+      resetPassword?: string;
+    },
+  ) {
+    const resp = await apiFetch(`/api/admin/permissions/accounts/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+    return parseJsonOrThrow<{
+      account: import('../types/starace').AdminAccountSummary;
+      auditLog: import('../types/starace').AdminPermissionAuditLog;
+    }>(resp, '更新管理账号权限失败');
+  },
+
+  async remove(id: string) {
+    const resp = await apiFetch(`/api/admin/permissions/accounts/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    return parseJsonOrThrow<{
+      ok: boolean;
+      auditLog: import('../types/starace').AdminPermissionAuditLog;
+    }>(resp, '删除管理账号失败');
+  },
+
+  async auditLogs() {
+    const resp = await apiFetch('/api/admin/permissions/audit-logs');
+    return parseJsonOrThrow<{
+      auditLogs: import('../types/starace').AdminPermissionAuditLog[];
+    }>(resp, '加载权限变更审计日志失败');
+  },
 };
 
 export const userNotesApi = {
@@ -387,5 +492,6 @@ export const workflowsApi = {
     }>(resp, '工作流卡点自检修复失败');
   },
 };
+
 
 

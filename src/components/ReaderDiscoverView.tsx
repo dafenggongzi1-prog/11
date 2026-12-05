@@ -1,6 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { ArrowRight, Search, Sparkles } from 'lucide-react';
 import { computeCompositeScore } from '../lib/companyMetrics';
+import {
+  buildSmartCollections,
+  type SmartCollectionFilterPreset,
+} from '../lib/readerEnhancements';
 import type { KnowledgeCompanyNode, SignalRecord } from '../types/starace';
 
 interface ReaderDiscoverViewProps {
@@ -20,6 +24,7 @@ interface ReaderDiscoverViewProps {
   recentSignals: SignalRecord[];
   initialDomain?: string;
   onOpenCompany: (slug: string) => void;
+  onJumpToCompaniesPreset?: (preset: SmartCollectionFilterPreset) => void;
 }
 
 const SIGNAL_GEM_MAP: Record<string, { color: string; label: string }> = {
@@ -40,10 +45,13 @@ export const ReaderDiscoverView: React.FC<ReaderDiscoverViewProps> = ({
   recentSignals,
   initialDomain,
   onOpenCompany,
+  onJumpToCompaniesPreset,
 }) => {
   const [selectedDomain, setSelectedDomain] = useState<string>(initialDomain || 'ALL');
   const [search, setSearch] = useState('');
   const [sigPage, setSigPage] = useState(0);
+
+  const smartCollections = useMemo(() => buildSmartCollections(companies), [companies]);
 
   const filteredCompanies = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -82,8 +90,8 @@ export const ReaderDiscoverView: React.FC<ReaderDiscoverViewProps> = ({
         <h1 className="font-editorial text-[34px] sm:text-[42px] font-bold leading-tight text-[#121212]">
           发现正在冒头的赛道与信号
         </h1>
-        <p className="font-editorial text-[17px] text-[#3f3f3f] mt-2 max-w-[680px]">
-          按 5 大宏观知识域与 28 个规范细分赛道浏览已验证公司；每一条动态信号均对应原始公开来源。
+        <p className="font-editorial text-[17px] text-[#3f3f3f] mt-2 max-w-[720px]">
+          按机构视角专题切面、8 大宏观知识域与 50 个原子细分赛道浏览高信号标的；每一条动态均对应可核验公开来源。
         </p>
       </div>
 
@@ -116,6 +124,90 @@ export const ReaderDiscoverView: React.FC<ReaderDiscoverViewProps> = ({
           <p className="text-[13px] text-[#6f6f6f] mt-1.5">BM-DNA 平均覆盖率</p>
         </div>
       </div>
+
+      {/* Institutional Smart Collections (Transparent Rule-Based Curated Intelligence) */}
+      <section data-testid="discover-smart-collections" className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 border-b border-[#121212] pb-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#e3120b]" aria-hidden="true" />
+            <h2 className="font-editorial text-[22px] font-bold text-[#121212]">
+              编辑部机构视角专题切面
+            </h2>
+          </div>
+          <span className="text-[12px] font-data text-[#6f6f6f]">
+            透明数据规则实时聚合 · 非黑盒推荐
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {smartCollections.map((col) => (
+            <div
+              key={col.id}
+              data-testid={`smart-collection-${col.id}`}
+              className="bg-[#faf9f6] border border-[#dcd8cf] border-t-[3px] border-t-[#121212] hover:border-t-[#e3120b] p-4 flex flex-col justify-between gap-3 transition-colors"
+            >
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-editorial text-[18px] font-bold text-[#121212]">
+                      {col.titleZh}
+                    </h3>
+                    <p className="text-[11px] font-data text-[#0f6e6a] mt-0.5">{col.ruleBadgeZh}</p>
+                  </div>
+                  <div className="text-right shrink-0 font-data tabular-nums">
+                    <div className="text-[18px] font-bold text-[#121212] leading-none">
+                      {col.totalCount}
+                      <span className="text-[11px] font-normal text-[#666] ml-0.5">家</span>
+                    </div>
+                    {col.avgScore !== null && (
+                      <div className="text-[10.5px] text-[#e3120b] font-semibold mt-0.5">
+                        均分 {col.avgScore}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <p className="text-[12.5px] text-[#444] leading-relaxed">{col.subtitleZh}</p>
+
+                <div className="divide-y divide-[#e6e2d8] border-t border-[#e6e2d8] pt-1">
+                  {col.topCompanies.map((c) => (
+                    <button
+                      key={c.slug}
+                      type="button"
+                      onClick={() => onOpenCompany(c.slug)}
+                      className="w-full py-1.5 flex items-center justify-between gap-2 text-left hover:text-[#e3120b] transition-colors cursor-pointer"
+                    >
+                      <span className="text-[13px] font-semibold text-[#121212] truncate">
+                        {c.name}
+                        <span className="ml-1.5 text-[11px] font-normal text-[#6f6f6f]">
+                          {c.subSector}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-data text-[11.5px] tabular-nums text-[#333]">
+                        {c.fundingRound} · <strong>{computeCompositeScore(c)}分</strong>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {onJumpToCompaniesPreset && (
+                <div className="pt-2 border-t border-[#e6e2d8] flex justify-end">
+                  <button
+                    type="button"
+                    data-testid={`smart-collection-drill-${col.id}`}
+                    onClick={() => onJumpToCompaniesPreset(col.filterPreset)}
+                    className="inline-flex items-center gap-1 text-[12px] font-bold text-[#121212] hover:text-[#e3120b] cursor-pointer"
+                  >
+                    <span>在公司库筛选全部 {col.totalCount} 家</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Search Bar & Domain Filter Chips */}
       <div className="space-y-3.5">

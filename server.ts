@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { store } from './server/store';
+import { partnerStore } from './server/partnerStore';
+import { PARTNER_CATEGORIES } from './src/lib/partnerEcosystem';
 import {
   authStore,
   type BbsCategory,
@@ -38,6 +40,7 @@ import { getCnChannelDiagnosticOverview } from './server/cnVcMediaHarvester';
 import { fetchLiveBrokerageResearchForCompany } from './server/brokerageResearch';
 import { CN_SELF_MEDIA_CHANNELS, type CnMediaChannelType } from './src/lib/cnZero2IpoRegistry';
 import {
+  getAutopilotRuntimeStatus,
   getCustomModelProviders,
   getSiteOrchestratorStatus,
   pingCustomModelProvider,
@@ -45,8 +48,16 @@ import {
   removeCustomModelProvider,
   runSiteOrchestratorCycle,
   saveCustomModelProvider,
+  syncAutopilotScheduler,
   updateOrchestratorConfig,
 } from './server/siteOrchestrator';
+import {
+  hasAdminPermission,
+  type AdminPermissionKey,
+  type AdminRolePreset,
+} from './src/lib/adminPermissions';
+import { selectDailyTreasureQueue } from './src/lib/dailyTreasure';
+import { selectWeeklyGuestSampleCompany } from './src/lib/readerEnhancements';
 import { collectLiveIntelligence, synthesizeRagResearch } from './server/gemini';
 import { runLiveScienceResearchForCompany } from './server/scienceResearch';
 import { buildSeededCompanyDiscussions } from './src/lib/companyDiscussionSeeder';
@@ -172,7 +183,37 @@ function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): vo
     res.status(403).json({ error: '仅管理员可访问 Inkstone 后台工作台', code: 'ADMIN_REQUIRED' });
     return;
   }
+  if (req.authUser.adminDisabled) {
+    res.status(403).json({ error: '该管理员账号已被停用，请联系超级管理员', code: 'ADMIN_DISABLED' });
+    return;
+  }
   next();
+}
+
+function requireAdminPermission(permission: AdminPermissionKey) {
+  return (req: AuthedRequest, res: Response, next: NextFunction): void => {
+    if (!req.authUser) {
+      res.status(401).json({ error: '请先以管理员身份登录', code: 'AUTH_REQUIRED' });
+      return;
+    }
+    if (req.authUser.role !== 'ADMIN') {
+      res.status(403).json({ error: '仅管理员可访问 Inkstone 后台工作台', code: 'ADMIN_REQUIRED' });
+      return;
+    }
+    if (req.authUser.adminDisabled) {
+      res.status(403).json({ error: '该管理员账号已被停用', code: 'ADMIN_DISABLED' });
+      return;
+    }
+    if (!hasAdminPermission(req.authUser, permission)) {
+      res.status(403).json({
+        error: `当前管理账号缺少「${permission}」模块权限，请联系超级管理员在「权限管理」中授权`,
+        code: 'ADMIN_PERMISSION_DENIED',
+        requiredPermission: permission,
+      });
+      return;
+    }
+    next();
+  };
 }
 
 async function startServer() {
@@ -215,15 +256,24 @@ async function startServer() {
 
   app.get('/api/public/home', (_req, res) => {
     const boot = store.getBootstrap();
-    // Guest / Non-member public summary ONLY — prioritize flagship companies so Cursor leads Giant Clam
+    // Guest / Non-member public summary: include Daily Treasure high-score newly-mined & rotated candidates first
+    const dailyTreasure = selectDailyTreasureQueue(boot.companies, { queueLimit: 18 });
+    const treasureSlugs = new Set(dailyTreasure.queue.map((item) => item.company.slug));
     const rankMap = new Map(FLAGSHIP_SLUGS.map((slug, idx) => [slug, idx]));
-    const prioritized = [...boot.companies].sort((a, b) => {
-      const ra = rankMap.has(a.slug) ? rankMap.get(a.slug)! : 999;
-      const rb = rankMap.has(b.slug) ? rankMap.get(b.slug)! : 999;
-      if (ra !== rb) return ra - rb;
-      return b.claimCount - a.claimCount;
-    });
-    const teaserCompanies = prioritized.slice(0, 30).map((c) => ({
+    const remainingPrioritized = boot.companies
+      .filter((c) => !treasureSlugs.has(c.slug))
+      .sort((a, b) => {
+        const ra = rankMap.has(a.slug) ? rankMap.get(a.slug)! : 999;
+        const rb = rankMap.has(b.slug) ? rankMap.get(b.slug)! : 999;
+        if (ra !== rb) return ra - rb;
+        return b.claimCount - a.claimCount;
+      });
+    const combined = [
+      ...dailyTreasure.queue.map((item) => item.company),
+      ...remainingPrioritized,
+    ].slice(0, 36);
+
+    const teaserCompanies = combined.map((c) => ({
       slug: c.slug,
       name: c.name,
       sector: c.sector,
@@ -233,9 +283,14 @@ async function startServer() {
       country: c.country,
       aiCategory: c.aiCategory,
       verificationTier: c.verificationTier,
+      techStack: c.techStack || [],
       oneLiner: c.oneLiner,
       fundingRound: c.fundingRound,
       fundingAmountUsd: c.fundingAmountUsd,
+      foundedAt: c.foundedAt,
+      fundingAnnouncedAt: c.fundingAnnouncedAt,
+      investors: c.investors || [],
+      batch: c.batch,
       bmCoveragePct: c.bmCoveragePct,
       coveredModules: c.coveredModules,
       missingModules: [],
@@ -244,6 +299,25 @@ async function startServer() {
       comparableCount: c.comparableCount,
       avgScore: c.avgScore,
     }));
+
+    const weeklySamplePick = selectWeeklyGuestSampleCompany(boot.companies);
+    const weeklySample = weeklySamplePick
+      ? {
+          slug: weeklySamplePick.company.slug,
+          name: weeklySamplePick.company.name,
+          subSector: weeklySamplePick.company.subSector,
+          macroDomain: weeklySamplePick.company.macroDomain,
+          fundingRound: weeklySamplePick.company.fundingRound,
+          fundingAmountUsd: weeklySamplePick.company.fundingAmountUsd,
+          oneLiner: weeklySamplePick.company.oneLiner,
+          claimCount: weeklySamplePick.company.claimCount,
+          bmCoveragePct: weeklySamplePick.company.bmCoveragePct,
+          avgScore: weeklySamplePick.company.avgScore,
+          weekKey: weeklySamplePick.weekKey,
+          reasonZh: weeklySamplePick.reasonZh,
+          reasonEn: weeklySamplePick.reasonEn,
+        }
+      : null;
 
     res.json({
       meta: {
@@ -260,8 +334,39 @@ async function startServer() {
         companyCount: d.companyCount,
       })),
       teaserCompanies,
+      weeklySample,
       pricing: boot.pricing,
       hasAdminConfigured: authStore.hasAdminConfigured(),
+    });
+  });
+
+  app.get('/api/public/sample-company/:slug', (req, res) => {
+    const slug = String(req.params.slug || '').trim();
+    if (!/^[a-z0-9-]+$/i.test(slug)) {
+      res.status(400).json({ error: '无效的公司 slug 格式' });
+      return;
+    }
+    const boot = store.getBootstrap();
+    const weeklySamplePick = selectWeeklyGuestSampleCompany(boot.companies);
+    if (!weeklySamplePick || weeklySamplePick.company.slug !== slug) {
+      res.status(403).json({
+        error: '仅本周限时全解样板档案支持游客免费全文查阅，其余 4,200+ 家公司需登录并开通会员后查看。',
+      });
+      return;
+    }
+    const dossier = store.getCompanyDossier(slug);
+    if (!dossier) {
+      res.status(404).json({ error: '未找到本周样板公司档案' });
+      return;
+    }
+    res.json({
+      ...dossier,
+      deepReportLocked: false,
+      deepReportCostPoints: DEEP_REPORT_UNLOCK_COST,
+      deepReportTotalSections: dossier.article?.sections.length ?? 0,
+      deepReportFreeUnlimited: true,
+      isGuestWeeklySample: true,
+      weeklySampleWeekKey: weeklySamplePick.weekKey,
     });
   });
 
@@ -938,11 +1043,11 @@ async function startServer() {
     });
   });
 
-  app.get('/api/admin/dd-requests', requireAdmin, (_req, res) => {
+  app.get('/api/admin/dd-requests', requireAdminPermission('members'), (_req, res) => {
     res.json({ requests: authStore.listAllDdReportRequests() });
   });
 
-  app.post('/api/admin/dd-requests/:id/review', requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/admin/dd-requests/:id/review', requireAdminPermission('members'), (req: AuthedRequest, res) => {
     const id = String(req.params.id || '').trim();
     const rawDecision = String(req.body?.decision || '').toUpperCase();
     const decision =
@@ -960,7 +1065,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/admin/companies/:slug/taxonomy-review/apply', requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/admin/companies/:slug/taxonomy-review/apply', requireAdminPermission('tree'), (req: AuthedRequest, res) => {
     const slug = String(req.params.slug || '').trim();
     const macroDomain = String(req.body?.macroDomain || '').trim();
     const subSector = String(req.body?.subSector || '').trim();
@@ -987,7 +1092,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/admin/taxonomy/reparent-subsector', requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/admin/taxonomy/reparent-subsector', requireAdminPermission('tree'), (req: AuthedRequest, res) => {
     const subSector = typeof req.body?.subSector === 'string' ? req.body.subSector.trim() : '';
     const targetMacroDomain =
       typeof req.body?.targetMacroDomain === 'string' ? req.body.targetMacroDomain.trim() : '';
@@ -1014,7 +1119,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/admin/taxonomy/reset-reparenting', requireAdmin, (_req: AuthedRequest, res) => {
+  app.post('/api/admin/taxonomy/reset-reparenting', requireAdminPermission('tree'), (_req: AuthedRequest, res) => {
     const tree = store.resetSubSectorParentOverrides();
     res.json({ ok: true, tree });
   });
@@ -1398,11 +1503,11 @@ async function startServer() {
   });
 
   // ---- Admin-Only Community Moderation & Unified Comment Governance CRUD ----
-  app.get('/api/admin/moderation', requireAdmin, (_req, res) => {
+  app.get('/api/admin/moderation', requireAdminPermission('moderation'), (_req, res) => {
     res.json(authStore.getAdminModerationOverview());
   });
 
-  app.get('/api/admin/comments', requireAdmin, (req, res) => {
+  app.get('/api/admin/comments', requireAdminPermission('moderation'), (req, res) => {
     const statusParam = String(req.query.status || 'ALL').toUpperCase();
     const kindParam = String(req.query.kind || 'ALL').toUpperCase();
     const payload = authStore.listAdminComments({
@@ -1423,7 +1528,7 @@ async function startServer() {
     res.json(payload);
   });
 
-  app.post('/api/admin/comments', requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/admin/comments', requireAdminPermission('moderation'), (req: AuthedRequest, res) => {
     const companySlug = String(req.body?.companySlug || '').trim();
     const kind = (String(req.body?.kind || 'ANNOTATION').toUpperCase() === 'DISCUSSION'
       ? 'DISCUSSION'
@@ -1451,7 +1556,7 @@ async function startServer() {
     }
   });
 
-  app.patch('/api/admin/comments/:id', requireAdmin, (req: AuthedRequest, res) => {
+  app.patch('/api/admin/comments/:id', requireAdminPermission('moderation'), (req: AuthedRequest, res) => {
     const id = String(req.params.id || '').trim();
     const kindRaw = req.body?.kind ? String(req.body.kind).toUpperCase() : undefined;
     try {
@@ -1476,7 +1581,7 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/admin/comments/:id', requireAdmin, (req: AuthedRequest, res) => {
+  app.delete('/api/admin/comments/:id', requireAdminPermission('moderation'), (req: AuthedRequest, res) => {
     const id = String(req.params.id || '').trim();
     const kindRaw = req.query.kind ? String(req.query.kind).toUpperCase() : undefined;
     try {
@@ -1493,7 +1598,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/admin/comments/batch', requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/admin/comments/batch', requireAdminPermission('moderation'), (req: AuthedRequest, res) => {
     const action = String(req.body?.action || '').toUpperCase() as BatchCommentGovernanceAction;
     const validActions: BatchCommentGovernanceAction[] = [
       'HIDE',
@@ -1517,7 +1622,7 @@ async function startServer() {
     }
   });
 
-  app.patch('/api/admin/annotations/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/annotations/:id', requireAdminPermission('moderation'), (req, res) => {
     try {
       const patch: {
         status?: 'ACTIVE' | 'HIDDEN';
@@ -1547,7 +1652,7 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/admin/annotations/:id', requireAdmin, (req: AuthedRequest, res) => {
+  app.delete('/api/admin/annotations/:id', requireAdminPermission('moderation'), (req: AuthedRequest, res) => {
     const ok = authStore.deleteAnnotation(req.authUser!, String(req.params.id || '').trim());
     if (!ok) {
       res.status(404).json({ error: '未找到批注' });
@@ -1556,7 +1661,7 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.patch('/api/admin/discussions/:id', requireAdmin, (req, res) => {
+  app.patch('/api/admin/discussions/:id', requireAdminPermission('moderation'), (req, res) => {
     try {
       const patch: { status?: 'ACTIVE' | 'HIDDEN'; pinned?: boolean; moderationNote?: string } = {};
       if (req.body?.status === 'ACTIVE' || req.body?.status === 'HIDDEN') {
@@ -1575,7 +1680,7 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/admin/discussions/:id', requireAdmin, (req: AuthedRequest, res) => {
+  app.delete('/api/admin/discussions/:id', requireAdminPermission('moderation'), (req: AuthedRequest, res) => {
     const ok = authStore.deleteCompanyDiscussion(req.authUser!, String(req.params.id || '').trim());
     if (!ok) {
       res.status(404).json({ error: '未找到讨论话题' });
@@ -1584,7 +1689,7 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/dm/:threadId/reply', requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/admin/dm/:threadId/reply', requireAdminPermission('moderation'), (req: AuthedRequest, res) => {
     const content = String(req.body?.content || '').trim();
     if (content.length < 1 || content.length > 2000) {
       res.status(400).json({ error: '官方回复内容不能为空且不超过 2000 字' });
@@ -1602,7 +1707,7 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/admin/dm/:threadId', requireAdmin, (req, res) => {
+  app.delete('/api/admin/dm/:threadId', requireAdminPermission('moderation'), (req, res) => {
     const ok = authStore.deleteDmThread(String(req.params.threadId || '').trim());
     if (!ok) {
       res.status(404).json({ error: '未找到私信对话' });
@@ -1612,11 +1717,11 @@ async function startServer() {
   });
 
   // ---- Admin-Only Governance (Verifications, Company Tips, Points Adjustment, Editorial Picks) ----
-  app.get('/api/admin/governance', requireAdmin, (_req, res) => {
+  app.get('/api/admin/governance', requireAdminPermission('members'), (_req, res) => {
     res.json(authStore.getAdminGovernanceOverview());
   });
 
-  app.get('/api/admin/verifications/:id/business-card', requireAdmin, (req, res) => {
+  app.get('/api/admin/verifications/:id/business-card', requireAdminPermission('members'), (req, res) => {
     const id = String(req.params.id || '').trim();
     const vreq = authStore.getVerificationRequestById(id);
     if (!vreq || !vreq.businessCardFileKey) {
@@ -1639,7 +1744,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/admin/verifications/:id/review', requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/admin/verifications/:id/review', requireAdminPermission('members'), (req: AuthedRequest, res) => {
     const decision = String(req.body?.decision || '').toUpperCase();
     if (decision !== 'APPROVED' && decision !== 'REJECTED') {
       res.status(400).json({ error: '审批结果须为 APPROVED 或 REJECTED' });
@@ -1662,12 +1767,13 @@ async function startServer() {
     }
   });
 
-  app.post('/api/admin/tips/:id/review', requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/admin/tips/:id/review', requireAdminPermission('members'), (req: AuthedRequest, res) => {
     const decision = String(req.body?.decision || '').toUpperCase();
     if (decision !== 'ADOPTED' && decision !== 'ARCHIVED') {
       res.status(400).json({ error: '处理状态须为 ADOPTED 或 ARCHIVED' });
       return;
     }
+    const autoIngest = req.body?.autoIngest !== false;
     try {
       const result = authStore.reviewCompanyTip(
         req.authUser!,
@@ -1675,13 +1781,51 @@ async function startServer() {
         decision,
         req.body?.reviewNote ? String(req.body.reviewNote) : undefined,
       );
-      res.json(result);
+      let autoIngested: ReturnType<typeof store.autoIngestAdoptedTip> | null = null;
+      if (decision === 'ADOPTED' && autoIngest) {
+        autoIngested = store.autoIngestAdoptedTip({
+          id: result.tip.id,
+          companyName: result.tip.companyName,
+          sourceUrl: result.tip.sourceUrl,
+          tipKind: result.tip.tipKind,
+          summary: result.tip.summary,
+        });
+      }
+      res.json({ ...result, autoIngested });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : '线索处理失败' });
     }
   });
 
-  app.post('/api/admin/points/adjust', requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/admin/suggestions/:id/review', requireAdminPermission('members'), (req: AuthedRequest, res) => {
+    const status = String(req.body?.status || '').toUpperCase();
+    if (status !== 'RECEIVED' && status !== 'PLANNED' && status !== 'SHIPPED') {
+      res.status(400).json({ error: '建议状态须为 RECEIVED、PLANNED 或 SHIPPED' });
+      return;
+    }
+    try {
+      const result = authStore.reviewMemberSuggestion(
+        req.authUser!,
+        String(req.params.id || '').trim(),
+        status,
+        req.body?.editorialReply ? String(req.body.editorialReply) : undefined,
+      );
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : '建议处理失败' });
+    }
+  });
+
+  app.post('/api/admin/editorial/auto-humanize', requireAdminPermission('agents'), (_req, res) => {
+    try {
+      const result = store.runEditorialAutoHumanizePass();
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : '全库去 AI 味润色失败' });
+    }
+  });
+
+  app.post('/api/admin/points/adjust', requireAdminPermission('members'), (req: AuthedRequest, res) => {
     const targetUserId = String(req.body?.targetUserId || '').trim();
     const delta = Number(req.body?.delta);
     const reason = String(req.body?.reason || '').trim();
@@ -1696,7 +1840,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/admin/editorial-pick', requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/admin/editorial-pick', requireAdminPermission('moderation'), (req: AuthedRequest, res) => {
     const kind = String(req.body?.kind || '').toUpperCase();
     const id = String(req.body?.id || '').trim();
     if (kind !== 'ANNOTATION' && kind !== 'DISCUSSION') {
@@ -1711,16 +1855,78 @@ async function startServer() {
     }
   });
 
+  // ---- Admin-Only RBAC & Sub-Admin Account Management ----
+  app.get('/api/admin/permissions/accounts', requireAdminPermission('permissions'), (_req, res) => {
+    res.json({
+      accounts: authStore.listAdminAccounts(),
+      auditLogs: authStore.listAdminPermissionAuditLogs(60),
+    });
+  });
+
+  app.post('/api/admin/permissions/accounts', requireAdminPermission('permissions'), (req: AuthedRequest, res) => {
+    try {
+      const result = authStore.createAdminAccount(req.authUser!, {
+        displayName: String(req.body?.displayName || ''),
+        email: String(req.body?.email || ''),
+        phone: req.body?.phone ? String(req.body.phone) : undefined,
+        password: String(req.body?.password || ''),
+        rolePreset: req.body?.rolePreset as AdminRolePreset | undefined,
+        permissions: Array.isArray(req.body?.permissions)
+          ? (req.body.permissions as AdminPermissionKey[])
+          : undefined,
+        note: req.body?.note ? String(req.body.note) : undefined,
+      });
+      res.status(201).json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : '开通管理账号失败' });
+    }
+  });
+
+  app.patch('/api/admin/permissions/accounts/:id', requireAdminPermission('permissions'), (req: AuthedRequest, res) => {
+    try {
+      const result = authStore.updateAdminAccountPermissions(
+        req.authUser!,
+        String(req.params.id || '').trim(),
+        {
+          displayName: typeof req.body?.displayName === 'string' ? req.body.displayName : undefined,
+          rolePreset: req.body?.rolePreset as AdminRolePreset | undefined,
+          permissions: Array.isArray(req.body?.permissions)
+            ? (req.body.permissions as AdminPermissionKey[])
+            : undefined,
+          disabled: typeof req.body?.disabled === 'boolean' ? req.body.disabled : undefined,
+          note: typeof req.body?.note === 'string' ? req.body.note : undefined,
+          resetPassword: typeof req.body?.resetPassword === 'string' ? req.body.resetPassword : undefined,
+        },
+      );
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : '更新管理权限失败' });
+    }
+  });
+
+  app.delete('/api/admin/permissions/accounts/:id', requireAdminPermission('permissions'), (req: AuthedRequest, res) => {
+    try {
+      const result = authStore.deleteAdminAccount(req.authUser!, String(req.params.id || '').trim());
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : '删除管理账号失败' });
+    }
+  });
+
+  app.get('/api/admin/permissions/audit-logs', requireAdminPermission('permissions'), (_req, res) => {
+    res.json({ auditLogs: authStore.listAdminPermissionAuditLogs(100) });
+  });
+
   // ---- Admin-Only Knowledge Tree, RAG, Collection, DB & Workflows ----
-  app.get('/api/knowledge-tree', requireAdmin, (_req, res) => {
+  app.get('/api/knowledge-tree', requireAdminPermission('tree'), (_req, res) => {
     res.json(store.getKnowledgeTree());
   });
 
-  app.post('/api/knowledge-tree/reconstruct', requireAdmin, (_req, res) => {
+  app.post('/api/knowledge-tree/reconstruct', requireAdminPermission('tree'), (_req, res) => {
     res.json(store.reconstructTreeWithRag());
   });
 
-  app.post('/api/rag/search', requireAdmin, (req, res) => {
+  app.post('/api/rag/search', requireAdminPermission('rag'), (req, res) => {
     const query = String(req.body?.query || '').trim();
     if (!query) {
       res.status(400).json({ error: '请输入检索或研究问题' });
@@ -1737,7 +1943,7 @@ async function startServer() {
     res.json({ query, count: hits.length, hits });
   });
 
-  app.post('/api/rag/research', requireAdmin, async (req, res) => {
+  app.post('/api/rag/research', requireAdminPermission('rag'), async (req, res) => {
     const query = String(req.body?.query || '').trim();
     if (!query) {
       res.status(400).json({ error: '请输入研究问题' });
@@ -1818,7 +2024,12 @@ async function startServer() {
     }
   });
 
-  app.post('/api/collect/live', requireAdmin, async (req, res) => {
+  app.get('/api/admin/collect/module-telemetry', requireAdminPermission('collect'), (_req, res) => {
+    res.json(store.getCollectModuleTelemetry(authStore.listWorkflowRuns()));
+  });
+
+  app.post('/api/collect/live', requireAdminPermission('collect'), async (req, res) => {
+    const startedAt = Date.now();
     const companySlug = String(req.body?.companySlug || '').trim();
     const topic = String(req.body?.topic || '').trim();
     if (!companySlug || !topic) {
@@ -1860,6 +2071,12 @@ async function startServer() {
         };
       });
 
+      store.recordLiveCollectCall({
+        durationMs: Date.now() - startedAt,
+        candidates: candidatesWithDedup.length,
+        ok: true,
+      });
+
       res.json({
         companySlug,
         companyName: dossier.company.name,
@@ -1867,13 +2084,18 @@ async function startServer() {
         groundingSources: result.groundingSources,
       });
     } catch (err) {
+      store.recordLiveCollectCall({
+        durationMs: Date.now() - startedAt,
+        candidates: 0,
+        ok: false,
+      });
       res.status(502).json({
         error: err instanceof Error ? err.message : '联网采集调用失败',
       });
     }
   });
 
-  app.post('/api/signals/:id/review', requireAdmin, (req, res) => {
+  app.post('/api/signals/:id/review', requireAdminPermission('collect'), (req, res) => {
     const id = String(req.params.id || '').trim();
     const status = String(req.body?.status || '').toUpperCase();
     if (!['APPROVED', 'REJECTED', 'NEW'].includes(status)) {
@@ -1888,7 +2110,7 @@ async function startServer() {
     res.json(updated);
   });
 
-  app.get('/api/db/query', requireAdmin, (req, res) => {
+  app.get('/api/db/query', requireAdminPermission('db'), (req, res) => {
     const table = String(req.query.table || 'companies');
     const q = req.query.q ? String(req.query.q) : undefined;
     const filter = req.query.filter ? String(req.query.filter) : undefined;
@@ -1915,7 +2137,7 @@ async function startServer() {
     res.json(store.getVc2026HarvestSummary());
   });
 
-  app.post('/api/workflows/vc-2026-harvest', requireAdmin, async (_req, res) => {
+  app.post('/api/workflows/vc-2026-harvest', requireAdminPermission('workflows'), async (_req, res) => {
     try {
       const payload = await harvestLive2026VcStartups();
       const result = store.applyVc2026Harvest(payload);
@@ -1927,26 +2149,26 @@ async function startServer() {
     }
   });
 
-  app.get('/api/vc-harvest/sources', requireAdmin, (_req, res) => {
+  app.get('/api/vc-harvest/sources', requireAdminPermission('workflows'), (_req, res) => {
     res.json({
       registry: VC_SOURCE_REGISTRY,
       summary: store.getVcHarvestSummary(),
     });
   });
 
-  app.get('/api/admin/channels/cn-zero2ipo-diagnostics', requireAdmin, (_req, res) => {
+  app.get('/api/admin/channels/cn-zero2ipo-diagnostics', requireAdminPermission('workflows'), (_req, res) => {
     res.json(getCnChannelDiagnosticOverview());
   });
 
-  app.get('/api/admin/global-hardtech/diagnostics', requireAdmin, (_req, res) => {
+  app.get('/api/admin/global-hardtech/diagnostics', requireAdminPermission('workflows'), (_req, res) => {
     res.json(store.getGlobalHardTechDiagnostics());
   });
 
-  app.get('/api/workflows/runs', requireAdmin, (_req, res) => {
+  app.get('/api/workflows/runs', requireAdminPermission('workflows'), (_req, res) => {
     res.json({ runs: authStore.listWorkflowRuns() });
   });
 
-  app.post('/api/workflows/run', requireAdmin, async (req: AuthedRequest, res) => {
+  app.post('/api/workflows/run', requireAdminPermission('workflows'), async (req: AuthedRequest, res) => {
     const kind = String(req.body?.kind || '') as WorkflowKind;
     const actorName = req.authUser!.displayName;
 
@@ -2152,7 +2374,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/workflows/runs/:id/repair', requireAdmin, async (req: AuthedRequest, res) => {
+  app.post('/api/workflows/runs/:id/repair', requireAdminPermission('workflows'), async (req: AuthedRequest, res) => {
     const runId = String(req.params.id || '').trim();
     try {
       const result = await repairWorkflowRun(runId, req.authUser!.displayName);
@@ -2163,20 +2385,35 @@ async function startServer() {
   });
 
   // ---- Admin-Only Model API Adapter, Custom Provider Registry & Multi-Agent Site Orchestrator ----
-  app.get('/api/admin/agents/status', requireAdmin, (_req, res) => {
+  app.get('/api/admin/agents/status', requireAdminPermission('agents'), (_req, res) => {
     res.json(getSiteOrchestratorStatus());
   });
 
-  app.put('/api/admin/agents/config', requireAdmin, (req, res) => {
+  app.put('/api/admin/agents/config', requireAdminPermission('agents'), (req, res) => {
     try {
       const config = updateOrchestratorConfig(req.body || {});
-      res.json({ config });
+      res.json({ config, autopilotStatus: getAutopilotRuntimeStatus() });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : '保存编排配置失败' });
     }
   });
 
-  app.post('/api/admin/agents/model-ping', requireAdmin, async (req, res) => {
+  app.post('/api/admin/agents/autopilot', requireAdminPermission('agents'), (req, res) => {
+    try {
+      const enabled = Boolean(req.body?.enabled);
+      const intervalMinutes =
+        typeof req.body?.intervalMinutes === 'number' ? req.body.intervalMinutes : undefined;
+      const config = updateOrchestratorConfig({
+        autopilotEnabled: enabled,
+        ...(intervalMinutes !== undefined ? { scheduleIntervalMinutes: intervalMinutes } : {}),
+      });
+      res.json({ config, autopilotStatus: getAutopilotRuntimeStatus() });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : '切换 Autopilot 状态失败' });
+    }
+  });
+
+  app.post('/api/admin/agents/model-ping', requireAdminPermission('agents'), async (req, res) => {
     const slotId = String(req.body?.slotId || 'gemini_hydrogen') as ModelAdapterSlotId;
     try {
       const result = await pingModelAdapter(slotId);
@@ -2186,11 +2423,11 @@ async function startServer() {
     }
   });
 
-  app.get('/api/admin/agents/providers', requireAdmin, (_req, res) => {
+  app.get('/api/admin/agents/providers', requireAdminPermission('agents'), (_req, res) => {
     res.json({ providers: getCustomModelProviders() });
   });
 
-  app.post('/api/admin/agents/providers', requireAdmin, (req, res) => {
+  app.post('/api/admin/agents/providers', requireAdminPermission('agents'), (req, res) => {
     try {
       const provider = saveCustomModelProvider({
         id: req.body?.id ? String(req.body.id) : undefined,
@@ -2208,7 +2445,7 @@ async function startServer() {
     }
   });
 
-  app.delete('/api/admin/agents/providers/:id', requireAdmin, (req, res) => {
+  app.delete('/api/admin/agents/providers/:id', requireAdminPermission('agents'), (req, res) => {
     const ok = removeCustomModelProvider(String(req.params.id || '').trim());
     if (!ok) {
       res.status(404).json({ error: '未找到指定的自定义供应商' });
@@ -2217,7 +2454,7 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/agents/providers/:id/ping', requireAdmin, async (req, res) => {
+  app.post('/api/admin/agents/providers/:id/ping', requireAdminPermission('agents'), async (req, res) => {
     try {
       const result = await pingCustomModelProvider(String(req.params.id || '').trim());
       res.json(result);
@@ -2226,7 +2463,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/admin/agents/run', requireAdmin, async (req: AuthedRequest, res) => {
+  app.post('/api/admin/agents/run', requireAdminPermission('agents'), async (req: AuthedRequest, res) => {
     const modeRaw = req.body?.mode ? String(req.body.mode).toUpperCase() : undefined;
     const mode: OrchestratorRunMode | undefined =
       modeRaw === 'AUTO_REMEDIATE' || modeRaw === 'AUDIT_ONLY' ? modeRaw : undefined;
@@ -2243,6 +2480,215 @@ async function startServer() {
       res.status(500).json({ error: err instanceof Error ? err.message : '总控 Agent 执行失败' });
     }
   });
+
+  // ---- Third-Party Service Provider Ecosystem: Public Portal, Open API v1 & Admin Governance ----
+  interface PartnerApiRequest extends Request {
+    partnerId?: string;
+    partnerName?: string;
+  }
+
+  function extractPartnerApiKey(req: Request): string {
+    const headerKey = req.header('x-partner-api-key');
+    if (headerKey && headerKey.trim()) return headerKey.trim();
+    const authHeader = req.header('authorization') || '';
+    if (authHeader.toLowerCase().startsWith('bearer srp_live_')) {
+      return authHeader.slice(7).trim();
+    }
+    return '';
+  }
+
+  function requirePartnerApiKey(req: PartnerApiRequest, res: Response, next: NextFunction): void {
+    const rawKey = extractPartnerApiKey(req);
+    if (!rawKey) {
+      res.status(401).json({
+        error: '缺少三方服务商 API Key（请在 X-Partner-Api-Key 或 Authorization: Bearer srp_live_... 请求头中携带）',
+      });
+      return;
+    }
+    const partner = partnerStore.authenticatePartnerApiKey(rawKey);
+    if (!partner) {
+      res.status(401).json({ error: '三方服务商 API Key 无效或已被平台吊销' });
+      return;
+    }
+    req.partnerId = partner.id;
+    req.partnerName = partner.name;
+    next();
+  }
+
+  // Public Partner Showcase (ONLY approved published snapshots; never exposes drafts or API key hashes)
+  app.get('/api/public/partners', (req, res) => {
+    const category = req.query.category ? String(req.query.category).trim().toUpperCase() : 'ALL';
+    const q = req.query.q ? String(req.query.q).trim() : '';
+    res.json({
+      categories: PARTNER_CATEGORIES,
+      partners: partnerStore.listPublicPartners(category, q),
+    });
+  });
+
+  app.get('/api/public/partners/:id', (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const partner = partnerStore.getPublicPartnerById(id);
+    if (!partner) {
+      res.status(404).json({ error: '未找到对应的已认证服务商' });
+      return;
+    }
+    res.json({ partner });
+  });
+
+  // Client SaaS Service Demand Submission & Live Progress Tracking
+  app.get('/api/partners/orders', (req: AuthedRequest, res) => {
+    const trackingCode = req.query.trackingCode ? String(req.query.trackingCode).trim() : undefined;
+    const authHeader = req.header('authorization') || '';
+    let userId: string | undefined;
+    if (authHeader.startsWith('Bearer ') && !authHeader.startsWith('Bearer srp_live_')) {
+      const token = authHeader.slice(7).trim();
+      const verified = verifySessionToken(token);
+      if (verified) userId = verified.uid;
+    }
+    const orders = partnerStore.listClientOrders({ userId, trackingCode });
+    res.json({ orders });
+  });
+
+  app.post('/api/partners/orders', (req: AuthedRequest, res) => {
+    const authHeader = req.header('authorization') || '';
+    let userId: string | undefined;
+    if (authHeader.startsWith('Bearer ') && !authHeader.startsWith('Bearer srp_live_')) {
+      const token = authHeader.slice(7).trim();
+      const verified = verifySessionToken(token);
+      if (verified) userId = verified.uid;
+    }
+    const result = partnerStore.createClientOrder(req.body, userId);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.status(201).json({ order: result.order });
+  });
+
+  // Third-Party Open API v1 (Strictly scoped to authenticated partnerId)
+  app.get('/api/open/v1/partners/me', requirePartnerApiKey, (req: PartnerApiRequest, res) => {
+    const partner = partnerStore.getPartnerSelfForApi(req.partnerId!);
+    if (!partner) {
+      res.status(404).json({ error: '服务商档案不存在' });
+      return;
+    }
+    res.json({ partner });
+  });
+
+  app.put('/api/open/v1/partners/me/profile', requirePartnerApiKey, (req: PartnerApiRequest, res) => {
+    const rawProfile = req.body?.profile ?? req.body;
+    const result = partnerStore.submitPartnerDraftViaApi(req.partnerId!, rawProfile);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.status(202).json({
+      status: 'PENDING_REVIEW',
+      message: '服务档案草稿已通过格式校验并进入安全待审队列，待平台管理员审批后正式上线展示。',
+      partner: result.partner,
+    });
+  });
+
+  app.get('/api/open/v1/partners/me/orders', requirePartnerApiKey, (req: PartnerApiRequest, res) => {
+    const orders = partnerStore.listOrdersForPartner(req.partnerId!);
+    res.json({
+      partnerId: req.partnerId,
+      partnerName: req.partnerName,
+      count: orders.length,
+      orders,
+    });
+  });
+
+  app.post(
+    '/api/open/v1/partners/me/orders/:orderId/sync',
+    requirePartnerApiKey,
+    (req: PartnerApiRequest, res) => {
+      const orderId = String(req.params.orderId || '').trim();
+      const result = partnerStore.syncOrderProgressViaPartnerApi(req.partnerId!, orderId, req.body);
+      if (!result.ok) {
+        res.status(result.statusCode || 400).json({ error: result.error });
+        return;
+      }
+      res.json({
+        synced: true,
+        order: result.order,
+      });
+    },
+  );
+
+  // Admin Governance for Third-Party Service Providers & Open API Approval Gate
+  app.get('/api/admin/partners', requireAdminPermission('moderation'), (_req, res) => {
+    res.json(partnerStore.getAdminOverview());
+  });
+
+  app.post('/api/admin/partners', requireAdminPermission('moderation'), (req: AuthedRequest, res) => {
+    const result = partnerStore.createCuratedPartnerByAdmin(
+      (req.body || {}) as Record<string, unknown>,
+      req.authUser!.displayName,
+    );
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.status(201).json({ partner: result.partner });
+  });
+
+  app.post(
+    '/api/admin/partners/:id/review',
+    requireAdminPermission('moderation'),
+    (req: AuthedRequest, res) => {
+      const id = String(req.params.id || '').trim();
+      const decisionRaw = String(req.body?.decision || '').toUpperCase();
+      if (decisionRaw !== 'APPROVE' && decisionRaw !== 'REJECT') {
+        res.status(400).json({ error: 'decision 必须为 APPROVE 或 REJECT' });
+        return;
+      }
+      const reviewNote = typeof req.body?.reviewNote === 'string' ? req.body.reviewNote : undefined;
+      const result = partnerStore.reviewPartnerDraft(
+        id,
+        decisionRaw,
+        req.authUser!.displayName,
+        reviewNote,
+      );
+      if (!result.ok) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      res.json({ partner: result.partner });
+    },
+  );
+
+  app.post(
+    '/api/admin/partners/:id/api-key',
+    requireAdminPermission('moderation'),
+    (req: AuthedRequest, res) => {
+      const id = String(req.params.id || '').trim();
+      const result = partnerStore.issueApiKey(id, req.authUser!.displayName);
+      if (!result.ok) {
+        res.status(404).json({ error: result.error });
+        return;
+      }
+      res.status(201).json({
+        apiKey: result.apiKey,
+        apiKeyPrefix: result.apiKeyPrefix,
+        partner: result.partner,
+      });
+    },
+  );
+
+  app.delete(
+    '/api/admin/partners/:id/api-key',
+    requireAdminPermission('moderation'),
+    (req: AuthedRequest, res) => {
+      const id = String(req.params.id || '').trim();
+      const result = partnerStore.revokeApiKey(id, req.authUser!.displayName);
+      if (!result.ok) {
+        res.status(404).json({ error: result.error });
+        return;
+      }
+      res.json({ partner: result.partner });
+    },
+  );
 
   // Serve frontend (Vite dev middleware in development, static dist/ in production)
   if (process.env.NODE_ENV !== 'production') {
@@ -2261,6 +2707,7 @@ async function startServer() {
 
   const port = Number(process.env.PORT || 3000);
   app.listen(port, '0.0.0.0', () => {
+    syncAutopilotScheduler();
     console.log(`Starter Race RAG server listening on http://0.0.0.0:${port}`);
   });
 }

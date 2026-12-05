@@ -110,12 +110,14 @@ export const DeepResearchPillarNav: React.FC<DeepResearchPillarNavProps> = ({
 interface BrokerageKnowledgeSectionProps {
   dossier: CompanyDossier;
   allCompanies: KnowledgeCompanyNode[];
+  canFetchLive?: boolean;
   onOpenIndustryReport?: (subSector: string) => void;
 }
 
 export const BrokerageKnowledgeSection: React.FC<BrokerageKnowledgeSectionProps> = ({
   dossier,
   allCompanies,
+  canFetchLive = true,
   onOpenIndustryReport,
 }) => {
   const { locale, t } = useLocale();
@@ -123,6 +125,11 @@ export const BrokerageKnowledgeSection: React.FC<BrokerageKnowledgeSectionProps>
   const [liveLoading, setLiveLoading] = React.useState(false);
 
   React.useEffect(() => {
+    if (!canFetchLive) {
+      setLiveBrokerage(null);
+      setLiveLoading(false);
+      return;
+    }
     let active = true;
     setLiveLoading(true);
     apiFetch(
@@ -146,7 +153,7 @@ export const BrokerageKnowledgeSection: React.FC<BrokerageKnowledgeSectionProps>
     return () => {
       active = false;
     };
-  }, [dossier.company.slug]);
+  }, [dossier.company.slug, canFetchLive]);
 
   const synthesis = React.useMemo(
     () =>

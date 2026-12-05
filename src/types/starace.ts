@@ -220,6 +220,7 @@ export interface KnowledgeCompanyNode {
   signalCount: number;
   comparableCount: number;
   avgScore: number | null;
+  batch?: string;
   reclusteredByRag?: boolean;
   ragAffinityScore?: number;
 }
@@ -299,6 +300,8 @@ export interface CompanyDossier {
   deepReportFreeUnlimited?: boolean;
   draftDueDiligence?: DraftDueDiligenceReport;
   techAssessment?: CompanyTechAssessment;
+  isGuestWeeklySample?: boolean;
+  weeklySampleWeekKey?: string;
 }
 
 export interface SciencePaperRecord {
@@ -562,6 +565,84 @@ export interface PublicUser {
   followedSubSectors?: string[];
   unreadMailCount: number;
   unreadDmCount: number;
+  adminRolePreset?: import('../lib/adminPermissions').AdminRolePreset;
+  adminPermissions?: import('../lib/adminPermissions').AdminPermissionKey[];
+  adminDisabled?: boolean;
+  adminNote?: string;
+}
+
+export interface AdminAccountSummary {
+  id: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  adminRolePreset: import('../lib/adminPermissions').AdminRolePreset;
+  adminPermissions: import('../lib/adminPermissions').AdminPermissionKey[];
+  adminDisabled: boolean;
+  adminNote?: string;
+  isPrimaryAdmin: boolean;
+  createdAt: string;
+  createdBy?: string;
+  updatedAt?: string;
+}
+
+export interface AdminPermissionAuditLog {
+  id: string;
+  actorId: string;
+  actorName: string;
+  action: 'CREATE_ADMIN' | 'UPDATE_PERMISSIONS' | 'DISABLE_ADMIN' | 'ENABLE_ADMIN' | 'DELETE_ADMIN';
+  targetAdminId: string;
+  targetAdminName: string;
+  targetEmail: string;
+  detail: string;
+  createdAt: string;
+}
+
+export interface EditorialVoiceTelemetry {
+  activeRuleCount: number;
+  sampledCount: number;
+  passedCount: number;
+  passRatePct: number;
+  avgScore: number;
+  verbatimQuotePolicyZh: string;
+}
+
+export interface HarvesterModuleTelemetryItem {
+  moduleId: string;
+  code: string;
+  nameZh: string;
+  nameEn: string;
+  category: 'GLOBAL_DEALS' | 'CN_MEDIA' | 'VC_PORTFOLIO' | 'EARLY_AI' | 'LIVE_WEB' | 'RESEARCH_KB' | 'VOICE_ENGINE';
+  status: 'HEALTHY' | 'PARTIAL' | 'IDLE' | 'ERROR';
+  totalRuns: number;
+  lastRunAt: string | null;
+  lastDurationMs: number;
+  ingestedCount: number;
+  totalCoveredRecords: number;
+  blockedOrFilteredCount: number;
+  successRatePct: number;
+  summaryZh: string;
+  workflowKind?: WorkflowKind;
+  recentChannels?: Array<{
+    name: string;
+    status: 'OK' | 'PARTIAL' | 'ERROR';
+    fetched: number;
+    accepted: number;
+    durationMs: number;
+    note?: string;
+  }>;
+}
+
+export interface CollectModuleTelemetryPayload {
+  generatedAt: string;
+  totalCompanies: number;
+  totalClaims: number;
+  totalSignals: number;
+  totalWorkflowRuns: number;
+  activeModulesCount: number;
+  healthyModulesCount: number;
+  editorialVoice: EditorialVoiceTelemetry;
+  modules: HarvesterModuleTelemetryItem[];
 }
 
 export interface UserMail {
@@ -738,6 +819,21 @@ export interface PublicHomePayload {
     companyCount: number;
   }>;
   teaserCompanies: KnowledgeCompanyNode[];
+  weeklySample?: {
+    slug: string;
+    name: string;
+    subSector: string;
+    macroDomain: string;
+    fundingRound: string;
+    fundingAmountUsd: number | null;
+    oneLiner: string;
+    claimCount: number;
+    bmCoveragePct: number;
+    avgScore: number | null;
+    weekKey: string;
+    reasonZh: string;
+    reasonEn: string;
+  } | null;
   pricing: {
     currency: string;
     mode: string;
@@ -1249,6 +1345,7 @@ export interface SubAgentConfig {
 
 export interface SiteOrchestratorConfig {
   masterModelSlot: ModelAdapterSlotId;
+  masterCustomProviderId?: string;
   fallbackModelSlot: ModelAdapterSlotId;
   autopilotEnabled: boolean;
   runMode: OrchestratorRunMode;
@@ -1282,7 +1379,7 @@ export interface SiteAgentRunRecord {
   targetSubAgent?: SubAgentId;
   mode: OrchestratorRunMode;
   masterModel: string;
-  plannerSource: 'LLM_GEMINI' | 'STRUCTURED_SUPERVISOR';
+  plannerSource: 'LLM_GEMINI' | 'LLM_CUSTOM_PROVIDER' | 'STRUCTURED_SUPERVISOR';
   status: 'COMPLETED' | 'PARTIAL';
   createdAt: string;
   createdBy: string;
@@ -1298,6 +1395,20 @@ export interface SiteOrchestratorPayload {
   adapters: ModelAdapterStatus[];
   customProviders: CustomModelProviderRecord[];
   harnesses: AgentHarnessProfile[];
+  autopilotStatus?: {
+    active: boolean;
+    intervalMinutes: number;
+    nextRunAt: string | null;
+    lastRunAt: string | null;
+    totalAutopilotRuns: number;
+  };
+  wiredPipelines?: Array<{
+    id: string;
+    labelZh: string;
+    status: 'CONNECTED' | 'STANDBY';
+    detailZh: string;
+  }>;
+  editorialVoice?: EditorialVoiceTelemetry;
   telemetry: {
     totalCompanies: number;
     unverifiedDrafts: number;

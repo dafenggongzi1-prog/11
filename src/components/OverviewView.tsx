@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Search } from 'lucide-react';
+import { ArrowRight, Flame, Search } from 'lucide-react';
 import type {
   KnowledgeCompanyNode,
   PricingPlan,
   RedundancyAuditItem,
   SignalRecord,
 } from '../types/starace';
+import { computeSignalIntensityMatrix } from '../lib/signalIntensity';
+import { SignalIntensityKnowledgeMap } from './SignalIntensityKnowledgeMap';
 
 interface OverviewViewProps {
   meta: {
@@ -69,6 +71,27 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDomain, setSelectedDomain] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'claims' | 'coverage' | 'signals'>('claims');
+  const [showSignalOverlay, setShowSignalOverlay] = useState<boolean>(true);
+
+  const signalMatrix = useMemo(
+    () =>
+      computeSignalIntensityMatrix({
+        domains,
+        companies,
+        signals: recentSignals,
+        windowKey: 'ALL',
+        signalTypeFilter: 'ALL',
+      }),
+    [domains, companies, recentSignals],
+  );
+
+  const signalRowByDomain = useMemo(() => {
+    const map = new Map<string, (typeof signalMatrix.rows)[number]>();
+    for (const row of signalMatrix.rows) {
+      map.set(row.domainName, row);
+    }
+    return map;
+  }, [signalMatrix]);
 
   const filteredCompanies = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -103,7 +126,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </h1>
           <p className="text-base sm:text-lg leading-relaxed text-[#444444] max-w-2xl">
             <strong className="text-[#121212] font-semibold">句句有据。</strong>
-            基于 <span className="font-data text-sm">{meta.sourceRepo.replace('https://github.com/', '')}</span>（基线 <span className="font-data text-sm">{meta.baselineCommit}</span>，优化分支 <span className="font-data text-sm">{meta.branch}</span>），我们将原有分散在批次脚本、静态 JSON 与 33 张表中的 90 家高成长公司档案、1,467 条核验论断与 176 条公开信号收口为统一的 RAG 语义知识引擎与自动演化知识树。
+            基于 <span className="font-data text-sm">{meta.sourceRepo.replace('https://github.com/', '')}</span>（基线 <span className="font-data text-sm">{meta.baselineCommit}</span>，优化分支 <span className="font-data text-sm">{meta.branch}</span>），已将全球硬科技与早期融资语料收口为 <span className="font-data font-semibold text-[#121212]">{meta.totalCompanies.toLocaleString()}</span> 家高成长公司档案、<span className="font-data font-semibold text-[#121212]">{meta.totalClaims.toLocaleString()}</span> 条核验论断与 <span className="font-data font-semibold text-[#121212]">{meta.totalSignals.toLocaleString()}</span> 条公开信号，统一驱动 RAG 语义知识引擎与自动演化知识树。
           </p>
           <div className="flex flex-wrap items-center gap-4 pt-2">
             <button
@@ -216,41 +239,125 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </section>
 
-      {/* Section 3: Macro Domain Landscape (Clickable Cross-Module Cards) */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-4">
-          <h2 className="font-editorial text-2xl font-bold text-[#121212]">
-            五大宏观知识域分布
-          </h2>
-          <button
-            type="button"
-            onClick={() => onJumpToTree()}
-            className="text-xs font-semibold text-[#e3120b] hover:underline underline-offset-4 cursor-pointer"
-          >
-            在知识树中展开完整层级 →
-          </button>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-5 border-t border-l border-[#e5e5e5]">
-          {domains.map((dom) => (
+      {/* Section 3: Macro Domain Landscape + D3 Signal Intensity Heat Map Overlay */}
+      <section className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="font-editorial text-2xl font-bold text-[#121212]">
+              {domains.length} 大宏观知识域分布与信号热度叠加
+            </h2>
+            <p className="text-xs text-[#666666]">
+              基于近 90 天公开融资、发版与定价信号的时间衰减加权热度（21 天半衰期）叠加至知识域卡片与 D3 热力图谱
+            </p>
+          </div>
+          <div className="flex items-center gap-4">
             <button
-              key={dom.id}
               type="button"
-              onClick={() => onJumpToTree(dom.name)}
-              className="text-left p-4 border-r border-b border-[#e5e5e5] hover:bg-[#f5f5f5] transition-colors flex flex-col justify-between gap-3 cursor-pointer"
+              data-testid="overview-signal-overlay-toggle"
+              aria-pressed={showSignalOverlay}
+              onClick={() => setShowSignalOverlay((v) => !v)}
+              className={`px-3 py-1.5 text-xs font-semibold border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                showSignalOverlay
+                  ? 'border-[#e3120b] bg-[#fdeceb] text-[#b30d08]'
+                  : 'border-[#d4d4d4] bg-white text-[#555555] hover:border-[#121212]'
+              }`}
             >
-              <div className="space-y-1.5">
-                <p className="text-sm font-bold text-[#121212] leading-snug">{dom.name}</p>
-                <p className="text-xs text-[#666666] line-clamp-2 leading-relaxed">
-                  {dom.description}
-                </p>
-              </div>
-              <div className="pt-2 border-t border-[#efefef] flex items-center justify-between text-xs text-[#666666] font-data">
-                <span>{dom.companyCount} 家公司</span>
-                <span>BM {dom.avgBmCoveragePct}%</span>
-              </div>
+              <Flame className="w-3.5 h-3.5" />
+              信号热度叠加：{showSignalOverlay ? '开启' : '已隐藏'}
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => onJumpToTree()}
+              className="text-xs font-semibold text-[#e3120b] hover:underline underline-offset-4 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              在知识树中展开完整层级 →
+            </button>
+          </div>
         </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-[#e5e5e5]">
+          {domains.map((dom) => {
+            const sigRow = signalRowByDomain.get(dom.name);
+            const intensity = sigRow?.intensityScore ?? 0;
+            const recent30d = sigRow?.matchedRecentSignals ?? 0;
+            const cardTint =
+              showSignalOverlay && intensity >= 70
+                ? 'bg-[#fff6f4]'
+                : showSignalOverlay && intensity >= 40
+                  ? 'bg-[#fffaf4]'
+                  : 'bg-white';
+            return (
+              <button
+                key={dom.id}
+                type="button"
+                onClick={() => onJumpToTree(dom.name)}
+                className={`text-left p-4 border-r border-b border-[#e5e5e5] hover:bg-[#f5f5f5] transition-colors flex flex-col justify-between gap-3 cursor-pointer ${cardTint}`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-sm font-bold text-[#121212] leading-snug">{dom.name}</p>
+                    {showSignalOverlay && (
+                      <span
+                        className={`font-data text-xs font-semibold whitespace-nowrap ${
+                          intensity >= 70
+                            ? 'text-[#e3120b]'
+                            : intensity >= 40
+                              ? 'text-[#b45f06]'
+                              : 'text-[#0f6e6a]'
+                        }`}
+                      >
+                        热度 {intensity}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#666666] line-clamp-2 leading-relaxed">
+                    {dom.description}
+                  </p>
+                </div>
+
+                {showSignalOverlay && (
+                  <div className="space-y-1">
+                    <div className="h-1.5 w-full bg-[#efeae2] overflow-hidden">
+                      <div
+                        className="h-full transition-all"
+                        style={{
+                          width: `${Math.max(4, intensity)}%`,
+                          backgroundColor:
+                            intensity >= 70
+                              ? '#e3120b'
+                              : intensity >= 40
+                                ? '#d96b27'
+                                : '#0f6e6a',
+                        }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-data text-[#666666]">
+                      <span>近30天信号 {recent30d} 条</span>
+                      <span>总信号 {dom.signalCount}</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-[#efefef] flex items-center justify-between text-xs text-[#666666] font-data">
+                  <span>{dom.companyCount} 家公司</span>
+                  <span>BM {dom.avgBmCoveragePct}%</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {showSignalOverlay && (
+          <SignalIntensityKnowledgeMap
+            domains={domains}
+            companies={companies}
+            recentSignals={recentSignals}
+            defaultVizMode="heatmap"
+            onOpenCompany={onOpenCompany}
+            onJumpToTree={onJumpToTree}
+            onJumpToRag={(q, slug) => onJumpToRag(q, slug)}
+          />
+        )}
       </section>
 
       {/* Section 4: Company Intelligence Directory + Recent Signals Rail */}

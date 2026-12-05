@@ -84,7 +84,21 @@
           "enabled": true
         }
       ],
-      "orders": []
+      "orders": [],
+      "adminRolePreset": "SUPER_ADMIN",
+      "adminPermissions": [
+        "overview",
+        "agents",
+        "workflows",
+        "tree",
+        "rag",
+        "collect",
+        "moderation",
+        "members",
+        "db",
+        "permissions"
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-demo-free",
@@ -155,7 +169,8 @@
           "enabled": true
         }
       ],
-      "orders": []
+      "orders": [],
+      "adminDisabled": false
     },
     {
       "id": "usr-demo-member",
@@ -240,7 +255,8 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-11-15 11:00"
         }
-      ]
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-demo-investor",
@@ -337,7 +353,8 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-11-10 09:30"
         }
-      ]
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-demo-founder",
@@ -432,7 +449,8 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-11-12 11:00"
         }
-      ]
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-demo-expert",
@@ -522,7 +540,8 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-11-20 13:00"
         }
-      ]
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-13fe70cbbb2a",
@@ -594,7 +613,8 @@
           "enabled": true
         }
       ],
-      "orders": []
+      "orders": [],
+      "adminDisabled": false
     },
     {
       "id": "usr-d16b5005a84d",
@@ -683,7 +703,8 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-11-29 16:33"
         }
-      ]
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-20ee9b2014a2",
@@ -772,7 +793,8 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-11-29 16:35"
         }
-      ]
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-eb035ae4b413",
@@ -861,7 +883,8 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-11-29 16:37"
         }
-      ]
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-2fa3eb787a3b",
@@ -950,7 +973,8 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-11-29 16:38"
         }
-      ]
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-5c1c3c5f8387",
@@ -1039,7 +1063,8 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-11-29 16:38"
         }
-      ]
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-b32be0f08f12",
@@ -1128,7 +1153,8 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-11-29 16:41"
         }
-      ]
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-a5d4e9517436",
@@ -1225,7 +1251,8 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-11-29 23:11"
         }
-      ]
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-2b63e76e8c63",
@@ -1322,7 +1349,8 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-11-29 23:13"
         }
-      ]
+      ],
+      "adminDisabled": false
     },
     {
       "id": "usr-5119b8361c41",
@@ -1394,7 +1422,8 @@
           "enabled": true
         }
       ],
-      "orders": []
+      "orders": [],
+      "adminDisabled": false
     },
     {
       "id": "usr-b85653ab3626",
@@ -1466,7 +1495,8 @@
           "enabled": true
         }
       ],
-      "orders": []
+      "orders": [],
+      "adminDisabled": false
     },
     {
       "id": "usr-ae8e55df9899",
@@ -1545,7 +1575,8 @@
           "enabled": true
         }
       ],
-      "orders": []
+      "orders": [],
+      "adminDisabled": false
     },
     {
       "id": "usr-b3bcaffe4116",
@@ -1634,7 +1665,503 @@
           "status": "PAID_SANDBOX",
           "createdAt": "2026-12-01 00:01"
         }
-      ]
+      ],
+      "adminDisabled": false
+    },
+    {
+      "id": "usr-b39667c95ee1",
+      "phone": "13965020099",
+      "email": "",
+      "displayName": "自动化校验投资人",
+      "role": "USER",
+      "membershipTier": "FREE",
+      "membershipPlan": null,
+      "membershipExpiresAt": null,
+      "balanceCny": 0,
+      "personaType": "READER",
+      "verificationStatus": "UNVERIFIED",
+      "verificationProfile": null,
+      "pointsBalance": 0,
+      "inviteCode": "SRA26D5F",
+      "invitedByUserId": null,
+      "checkinStreak": 0,
+      "lastCheckinDate": null,
+      "unlockedDeepReports": [],
+      "passwordHash": "scrypt:37cf73f2348d13fe1a7f30eb44168068:a639e82450fe974f9823d1617cda9ff8e6d9a3a24ecfe7b244abfbc1b2d5736aa5096d5291f5ca0ab35dd4dc9ddac52918fb4b5189ae1ac31125962af06cb438",
+      "createdAt": "2026-12-04T02:27:28.698Z",
+      "followedSlugs": [
+        "cursor",
+        "anthropic"
+      ],
+      "followedSubSectors": [
+        "AI 编程与软件工程智能体",
+        "通用人形与仿生整机"
+      ],
+      "mails": [
+        {
+          "id": "mail-1",
+          "title": "你关注的 Cursor 已完成 RAG 语义重归类与论断补齐",
+          "body": "Cursor 现已自动归入「开发者工具与 Agent 工程 / AI Coding & IDE」，22 条逐字核验论断与 10 条中美对标已开放查阅。",
+          "time": "今天",
+          "companySlug": "cursor",
+          "read": false
+        },
+        {
+          "id": "mail-2",
+          "title": "Anthropic 新增公开融资与定价变更信号",
+          "body": "监测到 Anthropic 新闻室与定价页多条新增信号（含企业 AI 人才投入与 Pro/Max 套餐定价细节），点击直达公司详情核验。",
+          "time": "今天",
+          "companySlug": "anthropic",
+          "read": false
+        },
+        {
+          "id": "mail-3",
+          "title": "Starter Race 积分与身份认证体系已上线",
+          "body": "每日签到、实名职业认证、电子书批注获赞与线索投稿均可赚取研究积分，用于解锁 10 段深度拆解全文与定制 AI RAG 研报。",
+          "time": "今天",
+          "read": false
+        }
+      ],
+      "alertRules": [
+        {
+          "id": "rule-funding",
+          "name": "规则一 · 关注公司新融资与重大动态",
+          "description": "任一已关注公司或核心赛道出现融资（FUNDING）确认信号时，第一时间生成站内提醒。",
+          "signalFilter": "FUNDING",
+          "enabled": true
+        },
+        {
+          "id": "rule-pricing",
+          "name": "规则二 · 定价页与商业化变动监控",
+          "description": "监控 AI 基础设施与编程工具赛道的定价变更（PRICING_CHANGE），捕获收费模式变化。",
+          "signalFilter": "PRICING_CHANGE",
+          "enabled": true
+        }
+      ],
+      "orders": [],
+      "adminDisabled": false
+    },
+    {
+      "id": "usr-151dc723fc2d",
+      "phone": "13784183656",
+      "email": "",
+      "displayName": "读者 3656",
+      "role": "USER",
+      "membershipTier": "FREE",
+      "membershipPlan": null,
+      "membershipExpiresAt": null,
+      "balanceCny": 0,
+      "personaType": "READER",
+      "verificationStatus": "UNVERIFIED",
+      "verificationProfile": null,
+      "pointsBalance": 0,
+      "inviteCode": "SR7CBA13",
+      "invitedByUserId": null,
+      "checkinStreak": 0,
+      "lastCheckinDate": null,
+      "unlockedDeepReports": [],
+      "passwordHash": "scrypt:8c45d5c282a1d83a4b86db5574d19e2e:3ac46bdb031a44cb0f60f2a7a5b1a5c144ada3363f2b9dde32d14ee1446caa782cdb49191924d535468b67e1a940c377118e6871ccf84291ac629becf14b8a4f",
+      "createdAt": "2026-12-04T02:29:44.006Z",
+      "followedSlugs": [
+        "cursor",
+        "anthropic"
+      ],
+      "followedSubSectors": [
+        "AI 编程与软件工程智能体",
+        "通用人形与仿生整机"
+      ],
+      "mails": [
+        {
+          "id": "mail-1",
+          "title": "你关注的 Cursor 已完成 RAG 语义重归类与论断补齐",
+          "body": "Cursor 现已自动归入「开发者工具与 Agent 工程 / AI Coding & IDE」，22 条逐字核验论断与 10 条中美对标已开放查阅。",
+          "time": "今天",
+          "companySlug": "cursor",
+          "read": false
+        },
+        {
+          "id": "mail-2",
+          "title": "Anthropic 新增公开融资与定价变更信号",
+          "body": "监测到 Anthropic 新闻室与定价页多条新增信号（含企业 AI 人才投入与 Pro/Max 套餐定价细节），点击直达公司详情核验。",
+          "time": "今天",
+          "companySlug": "anthropic",
+          "read": false
+        },
+        {
+          "id": "mail-3",
+          "title": "Starter Race 积分与身份认证体系已上线",
+          "body": "每日签到、实名职业认证、电子书批注获赞与线索投稿均可赚取研究积分，用于解锁 10 段深度拆解全文与定制 AI RAG 研报。",
+          "time": "今天",
+          "read": false
+        }
+      ],
+      "alertRules": [
+        {
+          "id": "rule-funding",
+          "name": "规则一 · 关注公司新融资与重大动态",
+          "description": "任一已关注公司或核心赛道出现融资（FUNDING）确认信号时，第一时间生成站内提醒。",
+          "signalFilter": "FUNDING",
+          "enabled": true
+        },
+        {
+          "id": "rule-pricing",
+          "name": "规则二 · 定价页与商业化变动监控",
+          "description": "监控 AI 基础设施与编程工具赛道的定价变更（PRICING_CHANGE），捕获收费模式变化。",
+          "signalFilter": "PRICING_CHANGE",
+          "enabled": true
+        }
+      ],
+      "orders": [],
+      "adminDisabled": false
+    },
+    {
+      "id": "usr-388c8ecb62ac",
+      "phone": "13668202225",
+      "email": "",
+      "displayName": "读者 2225",
+      "role": "USER",
+      "membershipTier": "MEMBER",
+      "membershipPlan": "会员 · 月付",
+      "membershipExpiresAt": "2027-01-03",
+      "balanceCny": 0,
+      "personaType": "READER",
+      "verificationStatus": "UNVERIFIED",
+      "verificationProfile": null,
+      "pointsBalance": 300,
+      "inviteCode": "SR432E0D",
+      "invitedByUserId": null,
+      "checkinStreak": 0,
+      "lastCheckinDate": null,
+      "unlockedDeepReports": [],
+      "passwordHash": "scrypt:1911ff092aed3457c23157b485841bc4:604e90b9f7f693d91357a287a8540640626d5dddb96b612df8ce463f267c7367b585e6696061420be923907eaa40f6445f036c9d570f4f8e5ab652608995b262",
+      "createdAt": "2026-12-04T02:31:58.337Z",
+      "followedSlugs": [
+        "cursor",
+        "anthropic"
+      ],
+      "followedSubSectors": [
+        "AI 编程与软件工程智能体",
+        "通用人形与仿生整机"
+      ],
+      "mails": [
+        {
+          "id": "mail-ord-1796351520740",
+          "title": "会员开通成功 · 会员 · 月付（赠 300 积分）",
+          "body": "您已完成「会员 · 月付」（¥299 沙箱充值），有效期至 2027-01-03，并获赠 300 研究积分（当前余额 300 分）。",
+          "time": "刚刚",
+          "read": false
+        },
+        {
+          "id": "mail-1",
+          "title": "你关注的 Cursor 已完成 RAG 语义重归类与论断补齐",
+          "body": "Cursor 现已自动归入「开发者工具与 Agent 工程 / AI Coding & IDE」，22 条逐字核验论断与 10 条中美对标已开放查阅。",
+          "time": "今天",
+          "companySlug": "cursor",
+          "read": false
+        },
+        {
+          "id": "mail-2",
+          "title": "Anthropic 新增公开融资与定价变更信号",
+          "body": "监测到 Anthropic 新闻室与定价页多条新增信号（含企业 AI 人才投入与 Pro/Max 套餐定价细节），点击直达公司详情核验。",
+          "time": "今天",
+          "companySlug": "anthropic",
+          "read": false
+        },
+        {
+          "id": "mail-3",
+          "title": "Starter Race 积分与身份认证体系已上线",
+          "body": "每日签到、实名职业认证、电子书批注获赞与线索投稿均可赚取研究积分，用于解锁 10 段深度拆解全文与定制 AI RAG 研报。",
+          "time": "今天",
+          "read": false
+        }
+      ],
+      "alertRules": [
+        {
+          "id": "rule-funding",
+          "name": "规则一 · 关注公司新融资与重大动态",
+          "description": "任一已关注公司或核心赛道出现融资（FUNDING）确认信号时，第一时间生成站内提醒。",
+          "signalFilter": "FUNDING",
+          "enabled": true
+        },
+        {
+          "id": "rule-pricing",
+          "name": "规则二 · 定价页与商业化变动监控",
+          "description": "监控 AI 基础设施与编程工具赛道的定价变更（PRICING_CHANGE），捕获收费模式变化。",
+          "signalFilter": "PRICING_CHANGE",
+          "enabled": true
+        }
+      ],
+      "orders": [
+        {
+          "id": "ord-3db1c86d8f",
+          "planCode": "MONTHLY",
+          "planName": "会员 · 月付",
+          "amountCny": 299,
+          "mode": "DEV_SANDBOX",
+          "status": "PAID_SANDBOX",
+          "createdAt": "2026-12-04 02:32"
+        }
+      ],
+      "adminDisabled": false
+    },
+    {
+      "id": "usr-2d682716a679",
+      "phone": "13514651453",
+      "email": "",
+      "displayName": "功能验收读者",
+      "role": "USER",
+      "membershipTier": "FREE",
+      "membershipPlan": null,
+      "membershipExpiresAt": null,
+      "balanceCny": 0,
+      "personaType": "READER",
+      "verificationStatus": "UNVERIFIED",
+      "verificationProfile": null,
+      "pointsBalance": 0,
+      "inviteCode": "SR8DAC89",
+      "invitedByUserId": null,
+      "checkinStreak": 0,
+      "lastCheckinDate": null,
+      "unlockedDeepReports": [],
+      "passwordHash": "scrypt:2560919b5a1f17872ec95503081c35c3:000024b8e9bfe967686e2fe9c0267a6a3046b0ac62aad18cf6ec2a27a951eace63c596e01e16c7e31650e41cf1bcae926f33bb7a29c61d3c6ba90d282b4d48c0",
+      "createdAt": "2026-12-04T06:06:02.059Z",
+      "followedSlugs": [
+        "cursor",
+        "anthropic"
+      ],
+      "followedSubSectors": [
+        "AI 编程与软件工程智能体",
+        "通用人形与仿生整机"
+      ],
+      "mails": [
+        {
+          "id": "mail-1",
+          "title": "你关注的 Cursor 已完成 RAG 语义重归类与论断补齐",
+          "body": "Cursor 现已自动归入「开发者工具与 Agent 工程 / AI Coding & IDE」，22 条逐字核验论断与 10 条中美对标已开放查阅。",
+          "time": "今天",
+          "companySlug": "cursor",
+          "read": false
+        },
+        {
+          "id": "mail-2",
+          "title": "Anthropic 新增公开融资与定价变更信号",
+          "body": "监测到 Anthropic 新闻室与定价页多条新增信号（含企业 AI 人才投入与 Pro/Max 套餐定价细节），点击直达公司详情核验。",
+          "time": "今天",
+          "companySlug": "anthropic",
+          "read": false
+        },
+        {
+          "id": "mail-3",
+          "title": "Starter Race 积分与身份认证体系已上线",
+          "body": "每日签到、实名职业认证、电子书批注获赞与线索投稿均可赚取研究积分，用于解锁 10 段深度拆解全文与定制 AI RAG 研报。",
+          "time": "今天",
+          "read": false
+        }
+      ],
+      "alertRules": [
+        {
+          "id": "rule-funding",
+          "name": "规则一 · 关注公司新融资与重大动态",
+          "description": "任一已关注公司或核心赛道出现融资（FUNDING）确认信号时，第一时间生成站内提醒。",
+          "signalFilter": "FUNDING",
+          "enabled": true
+        },
+        {
+          "id": "rule-pricing",
+          "name": "规则二 · 定价页与商业化变动监控",
+          "description": "监控 AI 基础设施与编程工具赛道的定价变更（PRICING_CHANGE），捕获收费模式变化。",
+          "signalFilter": "PRICING_CHANGE",
+          "enabled": true
+        }
+      ],
+      "orders": [],
+      "adminDisabled": false
+    },
+    {
+      "id": "usr-dc6532d737cd",
+      "phone": "13574935435",
+      "email": "",
+      "displayName": "功能验收读者",
+      "role": "USER",
+      "membershipTier": "MEMBER",
+      "membershipPlan": "会员 · 月付",
+      "membershipExpiresAt": "2027-01-03",
+      "balanceCny": 0,
+      "personaType": "READER",
+      "verificationStatus": "UNVERIFIED",
+      "verificationProfile": null,
+      "pointsBalance": 310,
+      "inviteCode": "SR31EDEB",
+      "invitedByUserId": null,
+      "checkinStreak": 0,
+      "lastCheckinDate": null,
+      "unlockedDeepReports": [],
+      "passwordHash": "scrypt:ad07a68b98dfb0b3f47a631a33f120c4:4697030ffc2c8d5496a48754a2333425ea6f69059e1719a3814c3152c715caca5e6d93bc7b0f568f6ccf83892e34d9621b9d726614596307447d83b127184b3a",
+      "createdAt": "2026-12-04T06:07:55.580Z",
+      "followedSlugs": [
+        "cursor",
+        "anthropic"
+      ],
+      "followedSubSectors": [
+        "AI 编程与软件工程智能体",
+        "通用人形与仿生整机"
+      ],
+      "mails": [
+        {
+          "id": "mail-ord-1796364480376",
+          "title": "会员开通成功 · 会员 · 月付（赠 300 积分）",
+          "body": "您已完成「会员 · 月付」（¥299 沙箱充值），有效期至 2027-01-03，并获赠 300 研究积分（当前余额 310 分）。",
+          "time": "刚刚",
+          "read": false
+        },
+        {
+          "id": "mail-sug-1796364479067",
+          "title": "感谢建言 · +10 研究积分已到账",
+          "body": "您提交的建议「功能测试建议：增加横向对比导出」已直达产品与研究团队排期池，+10 积分已即时记入钱包（当前余额 10 分）。",
+          "time": "刚刚",
+          "read": false
+        },
+        {
+          "id": "mail-1",
+          "title": "你关注的 Cursor 已完成 RAG 语义重归类与论断补齐",
+          "body": "Cursor 现已自动归入「开发者工具与 Agent 工程 / AI Coding & IDE」，22 条逐字核验论断与 10 条中美对标已开放查阅。",
+          "time": "今天",
+          "companySlug": "cursor",
+          "read": false
+        },
+        {
+          "id": "mail-2",
+          "title": "Anthropic 新增公开融资与定价变更信号",
+          "body": "监测到 Anthropic 新闻室与定价页多条新增信号（含企业 AI 人才投入与 Pro/Max 套餐定价细节），点击直达公司详情核验。",
+          "time": "今天",
+          "companySlug": "anthropic",
+          "read": false
+        },
+        {
+          "id": "mail-3",
+          "title": "Starter Race 积分与身份认证体系已上线",
+          "body": "每日签到、实名职业认证、电子书批注获赞与线索投稿均可赚取研究积分，用于解锁 10 段深度拆解全文与定制 AI RAG 研报。",
+          "time": "今天",
+          "read": false
+        }
+      ],
+      "alertRules": [
+        {
+          "id": "rule-funding",
+          "name": "规则一 · 关注公司新融资与重大动态",
+          "description": "任一已关注公司或核心赛道出现融资（FUNDING）确认信号时，第一时间生成站内提醒。",
+          "signalFilter": "FUNDING",
+          "enabled": true
+        },
+        {
+          "id": "rule-pricing",
+          "name": "规则二 · 定价页与商业化变动监控",
+          "description": "监控 AI 基础设施与编程工具赛道的定价变更（PRICING_CHANGE），捕获收费模式变化。",
+          "signalFilter": "PRICING_CHANGE",
+          "enabled": true
+        }
+      ],
+      "orders": [
+        {
+          "id": "ord-fd1c40c24b",
+          "planCode": "MONTHLY",
+          "planName": "会员 · 月付",
+          "amountCny": 299,
+          "mode": "DEV_SANDBOX",
+          "status": "PAID_SANDBOX",
+          "createdAt": "2026-12-04 06:08"
+        }
+      ],
+      "adminDisabled": false
+    },
+    {
+      "id": "adm-5a101e825c74",
+      "phone": "13900009988",
+      "email": "test-admin@starter-race.local",
+      "displayName": "测试超级管理员",
+      "role": "ADMIN",
+      "membershipTier": "MEMBER",
+      "membershipPlan": "admin_delegated",
+      "membershipExpiresAt": "2027-12-04",
+      "balanceCny": 0,
+      "personaType": "ANALYST",
+      "verificationStatus": "VERIFIED",
+      "verificationProfile": null,
+      "pointsBalance": 9999,
+      "inviteCode": "SRE80EAD",
+      "invitedByUserId": null,
+      "checkinStreak": 0,
+      "lastCheckinDate": null,
+      "unlockedDeepReports": [],
+      "passwordHash": "scrypt:fd96ffcbfdb14401a26cf587e282b335:cb18fcaf544ee313a6ad43a07b5eca54cab38ea0393138d1dff677508ee0e962ef1fc51b434c0e7fa2fa7429fe901c4139d347664bd5ddd389553b3b213a2383",
+      "createdAt": "2026-12-04T08:46:21.966Z",
+      "followedSlugs": [
+        "cursor",
+        "anthropic"
+      ],
+      "followedSubSectors": [
+        "AI 编程与软件工程智能体",
+        "通用人形与仿生整机"
+      ],
+      "mails": [
+        {
+          "id": "mail-1",
+          "title": "你关注的 Cursor 已完成 RAG 语义重归类与论断补齐",
+          "body": "Cursor 现已自动归入「开发者工具与 Agent 工程 / AI Coding & IDE」，22 条逐字核验论断与 10 条中美对标已开放查阅。",
+          "time": "今天",
+          "companySlug": "cursor",
+          "read": false
+        },
+        {
+          "id": "mail-2",
+          "title": "Anthropic 新增公开融资与定价变更信号",
+          "body": "监测到 Anthropic 新闻室与定价页多条新增信号（含企业 AI 人才投入与 Pro/Max 套餐定价细节），点击直达公司详情核验。",
+          "time": "今天",
+          "companySlug": "anthropic",
+          "read": false
+        },
+        {
+          "id": "mail-3",
+          "title": "Starter Race 积分与身份认证体系已上线",
+          "body": "每日签到、实名职业认证、电子书批注获赞与线索投稿均可赚取研究积分，用于解锁 10 段深度拆解全文与定制 AI RAG 研报。",
+          "time": "今天",
+          "read": false
+        }
+      ],
+      "alertRules": [
+        {
+          "id": "rule-funding",
+          "name": "规则一 · 关注公司新融资与重大动态",
+          "description": "任一已关注公司或核心赛道出现融资（FUNDING）确认信号时，第一时间生成站内提醒。",
+          "signalFilter": "FUNDING",
+          "enabled": true
+        },
+        {
+          "id": "rule-pricing",
+          "name": "规则二 · 定价页与商业化变动监控",
+          "description": "监控 AI 基础设施与编程工具赛道的定价变更（PRICING_CHANGE），捕获收费模式变化。",
+          "signalFilter": "PRICING_CHANGE",
+          "enabled": true
+        }
+      ],
+      "orders": [],
+      "adminRolePreset": "SUPER_ADMIN",
+      "adminPermissions": [
+        "overview",
+        "agents",
+        "workflows",
+        "tree",
+        "rag",
+        "collect",
+        "moderation",
+        "members",
+        "db",
+        "permissions"
+      ],
+      "adminDisabled": false,
+      "adminNote": "全功能测试用超级管理员账号（可在权限管理中随时调整或删除）",
+      "adminCreatedBy": "Inkstone 管理员",
+      "adminUpdatedAt": "2026-12-04 08:49"
     }
   ],
   "bbsThreads": [
@@ -1650,7 +2177,7 @@
       "authorName": "沈浩 · 医疗 AI 创始人",
       "authorBadge": "认证创业者",
       "pinned": true,
-      "views": 187,
+      "views": 188,
       "createdAt": "2026-11-26 09:20",
       "updatedAt": "2026-11-26 16:40",
       "replies": [
@@ -2187,6 +2714,167 @@
       "messages": [
         {
           "id": "msg-w1-usr-b3bcaffe4116",
+          "senderId": "starter-race-editorial",
+          "senderName": "Starter Race 研究编辑部",
+          "content": "您好！您可以通过私信向研究团队提交想要加急拆解的融资公司，或直接与供需 BBS 中的发帖会员建立一对一联系。",
+          "createdAt": "今天 10:00"
+        }
+      ]
+    },
+    {
+      "id": "dm-welcome-usr-b39667c95ee1",
+      "participantIds": [
+        "usr-b39667c95ee1",
+        "starter-race-editorial"
+      ],
+      "peerName": "Starter Race 研究编辑部",
+      "peerBadge": "研究编辑部",
+      "subject": "欢迎加入 Starter Race · 定制拆解与需求对接通道",
+      "unreadByUserIds": [
+        "usr-b39667c95ee1"
+      ],
+      "updatedAt": "今天 10:00",
+      "messages": [
+        {
+          "id": "msg-w1-usr-b39667c95ee1",
+          "senderId": "starter-race-editorial",
+          "senderName": "Starter Race 研究编辑部",
+          "content": "您好！您可以通过私信向研究团队提交想要加急拆解的融资公司，或直接与供需 BBS 中的发帖会员建立一对一联系。",
+          "createdAt": "今天 10:00"
+        }
+      ]
+    },
+    {
+      "id": "dm-welcome-usr-151dc723fc2d",
+      "participantIds": [
+        "usr-151dc723fc2d",
+        "starter-race-editorial"
+      ],
+      "peerName": "Starter Race 研究编辑部",
+      "peerBadge": "研究编辑部",
+      "subject": "欢迎加入 Starter Race · 定制拆解与需求对接通道",
+      "unreadByUserIds": [
+        "usr-151dc723fc2d"
+      ],
+      "updatedAt": "今天 10:00",
+      "messages": [
+        {
+          "id": "msg-w1-usr-151dc723fc2d",
+          "senderId": "starter-race-editorial",
+          "senderName": "Starter Race 研究编辑部",
+          "content": "您好！您可以通过私信向研究团队提交想要加急拆解的融资公司，或直接与供需 BBS 中的发帖会员建立一对一联系。",
+          "createdAt": "今天 10:00"
+        }
+      ]
+    },
+    {
+      "id": "dm-welcome-usr-388c8ecb62ac",
+      "participantIds": [
+        "usr-388c8ecb62ac",
+        "starter-race-editorial"
+      ],
+      "peerName": "Starter Race 研究编辑部",
+      "peerBadge": "研究编辑部",
+      "subject": "欢迎加入 Starter Race · 定制拆解与需求对接通道",
+      "unreadByUserIds": [
+        "usr-388c8ecb62ac"
+      ],
+      "updatedAt": "今天 10:00",
+      "messages": [
+        {
+          "id": "msg-w1-usr-388c8ecb62ac",
+          "senderId": "starter-race-editorial",
+          "senderName": "Starter Race 研究编辑部",
+          "content": "您好！您可以通过私信向研究团队提交想要加急拆解的融资公司，或直接与供需 BBS 中的发帖会员建立一对一联系。",
+          "createdAt": "今天 10:00"
+        }
+      ]
+    },
+    {
+      "id": "dm-welcome-usr-2d682716a679",
+      "participantIds": [
+        "usr-2d682716a679",
+        "starter-race-editorial"
+      ],
+      "peerName": "Starter Race 研究编辑部",
+      "peerBadge": "研究编辑部",
+      "subject": "欢迎加入 Starter Race · 定制拆解与需求对接通道",
+      "unreadByUserIds": [
+        "usr-2d682716a679"
+      ],
+      "updatedAt": "今天 10:00",
+      "messages": [
+        {
+          "id": "msg-w1-usr-2d682716a679",
+          "senderId": "starter-race-editorial",
+          "senderName": "Starter Race 研究编辑部",
+          "content": "您好！您可以通过私信向研究团队提交想要加急拆解的融资公司，或直接与供需 BBS 中的发帖会员建立一对一联系。",
+          "createdAt": "今天 10:00"
+        }
+      ]
+    },
+    {
+      "id": "dm-welcome-usr-dc6532d737cd",
+      "participantIds": [
+        "usr-dc6532d737cd",
+        "starter-race-editorial"
+      ],
+      "peerName": "Starter Race 研究编辑部",
+      "peerBadge": "研究编辑部",
+      "subject": "欢迎加入 Starter Race · 定制拆解与需求对接通道",
+      "unreadByUserIds": [
+        "usr-dc6532d737cd"
+      ],
+      "updatedAt": "今天 10:00",
+      "messages": [
+        {
+          "id": "msg-w1-usr-dc6532d737cd",
+          "senderId": "starter-race-editorial",
+          "senderName": "Starter Race 研究编辑部",
+          "content": "您好！您可以通过私信向研究团队提交想要加急拆解的融资公司，或直接与供需 BBS 中的发帖会员建立一对一联系。",
+          "createdAt": "今天 10:00"
+        }
+      ]
+    },
+    {
+      "id": "dm-welcome-adm-5a101e825c74",
+      "participantIds": [
+        "adm-5a101e825c74",
+        "starter-race-editorial"
+      ],
+      "peerName": "Starter Race 研究编辑部",
+      "peerBadge": "研究编辑部",
+      "subject": "欢迎加入 Starter Race · 定制拆解与需求对接通道",
+      "unreadByUserIds": [
+        "adm-5a101e825c74"
+      ],
+      "updatedAt": "今天 10:00",
+      "messages": [
+        {
+          "id": "msg-w1-adm-5a101e825c74",
+          "senderId": "starter-race-editorial",
+          "senderName": "Starter Race 研究编辑部",
+          "content": "您好！您可以通过私信向研究团队提交想要加急拆解的融资公司，或直接与供需 BBS 中的发帖会员建立一对一联系。",
+          "createdAt": "今天 10:00"
+        }
+      ]
+    },
+    {
+      "id": "dm-welcome-adm-904712aa245e",
+      "participantIds": [
+        "adm-904712aa245e",
+        "starter-race-editorial"
+      ],
+      "peerName": "Starter Race 研究编辑部",
+      "peerBadge": "研究编辑部",
+      "subject": "欢迎加入 Starter Race · 定制拆解与需求对接通道",
+      "unreadByUserIds": [
+        "adm-904712aa245e"
+      ],
+      "updatedAt": "今天 10:00",
+      "messages": [
+        {
+          "id": "msg-w1-adm-904712aa245e",
           "senderId": "starter-race-editorial",
           "senderName": "Starter Race 研究编辑部",
           "content": "您好！您可以通过私信向研究团队提交想要加急拆解的融资公司，或直接与供需 BBS 中的发帖会员建立一对一联系。",
@@ -9644,6 +10332,74 @@
       "createdAt": "2026-11-27 22:45"
     }
   ],
+  "adminPermissionAuditLogs": [
+    {
+      "id": "aperm-91da4f38",
+      "actorId": "adm-5a101e825c74",
+      "actorName": "测试超级管理员",
+      "action": "DELETE_ADMIN",
+      "targetAdminId": "adm-904712aa245e",
+      "targetAdminName": "临时测试运营员",
+      "targetEmail": "temp-ops-qa@starter-race.local",
+      "detail": "删除后台管理账号 temp-ops-qa@starter-race.local",
+      "createdAt": "2026-12-04 08:57"
+    },
+    {
+      "id": "aperm-40a78844",
+      "actorId": "adm-5a101e825c74",
+      "actorName": "测试超级管理员",
+      "action": "ENABLE_ADMIN",
+      "targetAdminId": "adm-904712aa245e",
+      "targetAdminName": "临时测试运营员",
+      "targetEmail": "temp-ops-qa@starter-race.local",
+      "detail": "重新启用该后台管理账号",
+      "createdAt": "2026-12-04 08:57"
+    },
+    {
+      "id": "aperm-96f8c798",
+      "actorId": "adm-5a101e825c74",
+      "actorName": "测试超级管理员",
+      "action": "DISABLE_ADMIN",
+      "targetAdminId": "adm-904712aa245e",
+      "targetAdminName": "临时测试运营员",
+      "targetEmail": "temp-ops-qa@starter-race.local",
+      "detail": "停用该后台管理账号",
+      "createdAt": "2026-12-04 08:57"
+    },
+    {
+      "id": "aperm-9a892d4a",
+      "actorId": "adm-5a101e825c74",
+      "actorName": "测试超级管理员",
+      "action": "CREATE_ADMIN",
+      "targetAdminId": "adm-904712aa245e",
+      "targetAdminName": "临时测试运营员",
+      "targetEmail": "temp-ops-qa@starter-race.local",
+      "detail": "开通管理账号（角色模板：COMMUNITY_MOD，共 3 项权限：overview, moderation, members）",
+      "createdAt": "2026-12-04 08:54"
+    },
+    {
+      "id": "aperm-58e9b326",
+      "actorId": "adm-inkstone",
+      "actorName": "Inkstone 管理员",
+      "action": "UPDATE_PERMISSIONS",
+      "targetAdminId": "adm-5a101e825c74",
+      "targetAdminName": "测试超级管理员",
+      "targetEmail": "test-admin@starter-race.local",
+      "detail": "更新角色模板为 SUPER_ADMIN，当前权限（10 项）：overview, agents, workflows, tree, rag, collect, moderation, members, db, permissions",
+      "createdAt": "2026-12-04 08:49"
+    },
+    {
+      "id": "aperm-144301e4",
+      "actorId": "adm-inkstone",
+      "actorName": "Inkstone 管理员",
+      "action": "CREATE_ADMIN",
+      "targetAdminId": "adm-5a101e825c74",
+      "targetAdminName": "测试超级管理员",
+      "targetEmail": "test-admin@starter-race.local",
+      "detail": "开通管理账号（角色模板：COMMUNITY_MOD，共 3 项权限：overview, moderation, members）",
+      "createdAt": "2026-12-04 08:46"
+    }
+  ],
   "companyBps": [
     {
       "id": "bp-cursor-1",
@@ -9888,6 +10644,42 @@
   "customProviders": [],
   "pointsLedger": [
     {
+      "id": "pts-c6cfeb125a",
+      "userId": "usr-dc6532d737cd",
+      "userDisplayName": "功能验收读者",
+      "delta": 300,
+      "balanceAfter": 310,
+      "category": "SUBSCRIPTION_BONUS",
+      "title": "开通「会员 · 月付」赠送研究积分",
+      "idempotencyKey": "sub-bonus-ord-fd1c40c24b",
+      "relatedId": "ord-fd1c40c24b",
+      "createdAt": "2026-12-04 06:08"
+    },
+    {
+      "id": "pts-f5d5590970",
+      "userId": "usr-dc6532d737cd",
+      "userDisplayName": "功能验收读者",
+      "delta": 10,
+      "balanceAfter": 10,
+      "category": "SUGGESTION_REWARD",
+      "title": "会员中心建议栏提交「功能测试建议：增加横向对比导出」",
+      "idempotencyKey": "suggestion-sug-ef60aff79b",
+      "relatedId": "sug-ef60aff79b",
+      "createdAt": "2026-12-04 06:07"
+    },
+    {
+      "id": "pts-c77c0c7a39",
+      "userId": "usr-388c8ecb62ac",
+      "userDisplayName": "读者 2225",
+      "delta": 300,
+      "balanceAfter": 300,
+      "category": "SUBSCRIPTION_BONUS",
+      "title": "开通「会员 · 月付」赠送研究积分",
+      "idempotencyKey": "sub-bonus-ord-3db1c86d8f",
+      "relatedId": "ord-3db1c86d8f",
+      "createdAt": "2026-12-04 02:32"
+    },
+    {
       "id": "pts-280e94c221",
       "userId": "usr-b3bcaffe4116",
       "userDisplayName": "投研核验员",
@@ -10104,6 +10896,19 @@
     }
   ],
   "memberSuggestions": [
+    {
+      "id": "sug-ef60aff79b",
+      "userId": "usr-dc6532d737cd",
+      "userDisplayName": "功能验收读者",
+      "category": "FEATURE",
+      "title": "功能测试建议：增加横向对比导出",
+      "content": "横向对标矩阵非常好用，建议后续支持一键复制 Markdown 发给团队。",
+      "pageContext": "会员中心·建议栏",
+      "rewardPoints": 10,
+      "status": "RECEIVED",
+      "createdAt": "2026-12-04 06:07",
+      "dateStr": "2026-12-04"
+    },
     {
       "id": "sug-14abc9c076",
       "userId": "usr-ae8e55df9899",

@@ -7,6 +7,7 @@ import {
   getCountryFlag,
 } from '../lib/companyDisplay';
 import { computeCompositeScore, formatUsd } from '../lib/companyMetrics';
+import { selectDailyTreasureQueue } from '../lib/dailyTreasure';
 import {
   buildFomoSpotlightBatch,
   pickNextSpotlightIndex,
@@ -29,12 +30,29 @@ interface ReaderHomeViewProps {
     companyCount: number;
   }>;
   companies: KnowledgeCompanyNode[];
+  weeklySample?: {
+    slug: string;
+    name: string;
+    subSector: string;
+    macroDomain: string;
+    fundingRound: string;
+    fundingAmountUsd: number | null;
+    oneLiner: string;
+    claimCount: number;
+    bmCoveragePct: number;
+    avgScore: number | null;
+    weekKey: string;
+    reasonZh: string;
+    reasonEn: string;
+  } | null;
   isActiveMember: boolean;
   isLoggedIn: boolean;
   followedSubSectors?: Set<string>;
   onOpenCompany: (slug: string) => void;
   onJumpToDiscover: (domainName?: string) => void;
   onJumpToCompanies: (domainName?: string) => void;
+  onSelectSubSector?: (subSector: string, macroDomain?: string) => void;
+  onOpenGlobalSearch?: () => void;
   onToggleFollowSubSector?: (subSector: string) => void;
   onOpenIndustryReport?: (subSector: string) => void;
   onOpenLogin: () => void;
@@ -165,18 +183,8 @@ const GEM_POSITIONS: ReadonlyArray<[number, number]> = [
   [91.3, 17.9],
 ];
 
-const FEATURED_SLUGS = [
-  'cursor',
-  'anthropic',
-  'together-ai',
-  'elevenlabs',
-  'databricks',
-  'langchain',
-  'vercel',
-  'supabase',
-  'replit',
-  'cognition',
-];
+// Daily Treasure selection is computed dynamically via selectDailyTreasureQueue()
+// (newly-mined high-score discoveries first, falling back to daily historical rotation).
 
 function buildTreasureNodes(c: KnowledgeCompanyNode): TreasureNode[] {
   return [
@@ -253,23 +261,26 @@ export const ReaderHomeView: React.FC<ReaderHomeViewProps> = ({
   meta,
   domains,
   companies,
+  weeklySample,
   isActiveMember,
   isLoggedIn,
   followedSubSectors,
   onOpenCompany,
   onJumpToDiscover,
   onJumpToCompanies,
+  onSelectSubSector,
+  onOpenGlobalSearch,
   onToggleFollowSubSector,
   onOpenIndustryReport,
   onOpenLogin,
   onOpenPricing,
 }) => {
   const { locale, t } = useLocale();
-  const featuredList = useMemo(() => {
-    const bySlug = new Map(companies.map((c) => [c.slug, c]));
-    const picked = FEATURED_SLUGS.map((s) => bySlug.get(s)).filter(Boolean) as KnowledgeCompanyNode[];
-    return picked.length > 0 ? picked : companies.slice(0, 10);
-  }, [companies]);
+  const dailyTreasure = useMemo(
+    () => selectDailyTreasureQueue(companies, { queueLimit: 18 }),
+    [companies],
+  );
+  const featuredList = dailyTreasure.queue;
 
   const [featuredIdx, setFeaturedIdx] = useState(0);
   const [clamOpen, setClamOpen] = useState(false);
@@ -339,7 +350,9 @@ export const ReaderHomeView: React.FC<ReaderHomeViewProps> = ({
     };
   }, []);
 
-  const treasureCompany = featuredList[featuredIdx % featuredList.length] || companies[0];
+  const treasureEntry =
+    featuredList.length > 0 ? featuredList[featuredIdx % featuredList.length] : null;
+  const treasureCompany = treasureEntry?.company ?? companies[0];
   const treasureNodes = useMemo(
     () => (treasureCompany ? buildTreasureNodes(treasureCompany) : []),
     [treasureCompany],
@@ -377,6 +390,7 @@ export const ReaderHomeView: React.FC<ReaderHomeViewProps> = ({
   };
 
   const handleSwapCompany = () => {
+    if (featuredList.length === 0) return;
     setFeaturedIdx((prev) => (prev + 1) % featuredList.length);
     setHoveredGemIdx(null);
     setPinnedGemIdx(null);
@@ -398,12 +412,100 @@ export const ReaderHomeView: React.FC<ReaderHomeViewProps> = ({
     <div className="max-w-[1160px] mx-auto px-4 sm:px-6 pt-8 pb-12">
       {/* Economist Iconic Red Rule + Serif H1 */}
       <hr className="rule-red" />
-      <h1 className="font-editorial text-[34px] sm:text-[46px] font-bold leading-[1.14] tracking-[-0.01em] text-[#121212] mb-6">
-        {t('拆解最新融资公司，发现未来的机会', 'Dissect Newly Funded AI Companies. Spot the Next Breakout Early.')}
-      </h1>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
+        <h1 className="font-editorial text-[34px] sm:text-[46px] font-bold leading-[1.14] tracking-[-0.01em] text-[#121212]">
+          {t('拆解最新融资公司，发现未来的机会', 'Dissect Newly Funded AI Companies. Spot the Next Breakout Early.')}
+        </h1>
+        {/* Compact Quick-Jump Anchor Strip */}
+        <nav
+          aria-label={t('首页版块速达', 'Home section jump')}
+          className="flex items-center gap-3 text-[12px] font-semibold text-[#555] shrink-0 border-b border-[#dcd8cf] pb-1.5"
+        >
+          <a href="#home-hero-radar" className="hover:text-[#e3120b] transition-colors">
+            {t('快闪与宝藏', 'Radar')}
+          </a>
+          <span className="text-[#ccc]">/</span>
+          <a href="#home-tracked-band" className="hover:text-[#e3120b] transition-colors">
+            {t('精选档案', 'Featured')}
+          </a>
+          <span className="text-[#ccc]">/</span>
+          <a href="#home-trends-anchor" className="hover:text-[#e3120b] transition-colors">
+            {t('趋势大盘', 'Trends')}
+          </a>
+        </nav>
+      </div>
+
+      {/* Guest Weekly Full-Access Sample Banner OR Member Daily Pulse Strip */}
+      {!isActiveMember && weeklySample ? (
+        <section
+          data-testid="weekly-guest-sample-card"
+          className="mb-6 bg-[#f7f5f0] border border-[#dcd8cf] border-l-[4px] border-l-[#0f6e6a] px-4 sm:px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3"
+        >
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2 py-0.5 text-[10.5px] font-data font-bold uppercase tracking-wider bg-[#0f6e6a] text-white">
+                {t(`本周限时全解样板 · ${weeklySample.weekKey}`, `Weekly Open Sample · ${weeklySample.weekKey}`)}
+              </span>
+              <span className="text-[12px] font-semibold text-[#121212]">
+                {weeklySample.name}
+              </span>
+              <span className="text-[11.5px] font-data text-[#555]">
+                {weeklySample.subSector} · {weeklySample.fundingRound}
+                {weeklySample.avgScore !== null ? ` · 评分 ${weeklySample.avgScore}` : ''}
+              </span>
+            </div>
+            <p className="text-[13px] text-[#333] line-clamp-1">
+              {t(weeklySample.reasonZh, weeklySample.reasonEn)} — {weeklySample.oneLiner}
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="open-weekly-sample-btn"
+            onClick={() => onOpenCompany(weeklySample.slug)}
+            className="shrink-0 px-4 py-2 text-xs font-bold bg-[#121212] text-white hover:bg-[#0f6e6a] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            {t('免登录体验完整拆解 →', 'Read Full Sample Free →')}
+          </button>
+        </section>
+      ) : isActiveMember ? (
+        <section
+          data-testid="home-member-delta-strip"
+          className="mb-6 bg-[#faf9f6] border-t border-b border-[#dcd8cf] py-2.5 px-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px]"
+        >
+          <div className="flex items-center gap-3 flex-wrap text-[#333]">
+            <span className="font-data font-bold text-[#0f6e6a] uppercase text-[11px] tracking-wider">
+              {t('会员投研脉搏', 'MEMBER PULSE')}
+            </span>
+            <span>
+              {t(
+                `全库 ${meta.totalCompanies.toLocaleString()} 家标的 · 已监控 ${meta.totalSignals.toLocaleString()} 条动态信号 · 关注 ${followedSubSectors?.size ?? 0} 个细分赛道`,
+                `${meta.totalCompanies.toLocaleString()} tracked companies · ${meta.totalSignals.toLocaleString()} signals · ${followedSubSectors?.size ?? 0} followed tracks`,
+              )}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {onOpenGlobalSearch && (
+              <button
+                type="button"
+                onClick={onOpenGlobalSearch}
+                className="px-2.5 py-1 text-[11.5px] font-data font-semibold border border-[#121212] text-[#121212] hover:bg-[#121212] hover:text-white transition-colors cursor-pointer"
+              >
+                {t('⌘K 跨库快搜', '⌘K Quick Jump')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onJumpToDiscover()}
+              className="px-2.5 py-1 text-[11.5px] font-semibold text-[#e3120b] hover:underline cursor-pointer"
+            >
+              {t('看机构专题切面 →', 'Curated Collections →')}
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       {/* Hero 2-Column Editorial Grid: Left Stats & 15s 4-Box Flash Deck / Right Giant Clam */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+      <section id="home-hero-radar" className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         <div className="lg:col-span-7 space-y-5">
           {/* Dual Serif Stat Pair */}
           <div className="flex items-end gap-10 border-t border-b border-[#dcd8cf] py-4">
@@ -673,11 +775,27 @@ export const ReaderHomeView: React.FC<ReaderHomeViewProps> = ({
                     <div className="tmap" role="group" aria-label="今日宝藏古地图">
                       <div className="tmap-bg" aria-hidden="true" />
 
-                      <div className="tmap-head">
+                      <div className="tmap-head" data-testid="daily-treasure-header" data-source={treasureEntry?.source || 'HISTORICAL_ROTATION'}>
                         <div>
-                          <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#8a5d10]">
-                            Starter Race · 宝石与钻石古地图
-                          </p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#8a5d10]">
+                              Starter Race · 宝石与钻石古地图
+                            </p>
+                            {treasureEntry && (
+                              <span
+                                data-testid="daily-treasure-source-badge"
+                                className={`px-1.5 py-0.5 text-[10px] font-bold leading-none border ${
+                                  treasureEntry.source === 'NEW_DISCOVERY'
+                                    ? 'bg-[#e3120b] text-white border-[#a10d08]'
+                                    : 'bg-[#f4ebd4] text-[#6b4d1b] border-[#c8a962]'
+                                }`}
+                              >
+                                {treasureEntry.source === 'NEW_DISCOVERY'
+                                  ? `最新挖掘高分 · ${treasureEntry.score}分`
+                                  : `历史高分轮换 · ${treasureEntry.score}分`}
+                              </span>
+                            )}
+                          </div>
                           <h2 className="tmap-title">
                             今日宝藏 ·{' '}
                             <span className="co">
@@ -923,7 +1041,7 @@ export const ReaderHomeView: React.FC<ReaderHomeViewProps> = ({
       </section>
 
       {/* Scrolling Emerging Vanguard Band */}
-      <section className="mt-10" data-testid="home-emerging-vanguard">
+      <section id="home-tracked-band" className="mt-10" data-testid="home-emerging-vanguard">
         <div className="flex items-baseline justify-between gap-4 flex-wrap mb-3">
           <div>
             <p className="font-data text-[11px] font-bold uppercase tracking-[0.12em] text-[#e3120b]">
@@ -987,16 +1105,19 @@ export const ReaderHomeView: React.FC<ReaderHomeViewProps> = ({
         </div>
       </section>
 
-      {/* Embedded Trends & Granular Sub-Sector Reports + Follow Actions */}
-      <ReaderTrendsView
-        companies={companies}
-        isActiveMember={isActiveMember}
-        embedded
-        followedSubSectors={followedSubSectors}
-        onSelectIndustry={(domainName) => onJumpToCompanies(domainName)}
-        onToggleFollowSubSector={onToggleFollowSubSector}
-        onOpenIndustryReport={onOpenIndustryReport}
-      />
+      {/* Embedded Trends & Granular Sub-Sector Reports + Follow Actions + Drilldown */}
+      <div id="home-trends-anchor">
+        <ReaderTrendsView
+          companies={companies}
+          isActiveMember={isActiveMember}
+          embedded
+          followedSubSectors={followedSubSectors}
+          onSelectIndustry={(domainName) => onJumpToCompanies(domainName)}
+          onSelectSubSector={onSelectSubSector}
+          onToggleFollowSubSector={onToggleFollowSubSector}
+          onOpenIndustryReport={onOpenIndustryReport}
+        />
+      </div>
     </div>
   );
 };

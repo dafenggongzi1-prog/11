@@ -267,6 +267,7 @@ export function buildKnowledgeTree(
       signalCount: signalsBySlug.get(company.slug) ?? 0,
       comparableCount: art?.comparables.length ?? 0,
       avgScore: computeAverageArticleScore(art),
+      batch: company.batch,
       reclusteredByRag,
       ragAffinityScore,
     });

@@ -498,18 +498,29 @@ export const ReaderNewsView: React.FC<ReaderNewsViewProps> = ({
             </p>
 
             {linkedCompany && (
-              <div className="p-4 bg-[#fcfbf8] border border-[#dcd8cf] border-l-4 border-l-[#0f6e6a] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#0f6e6a]">
-                    本帖关联对标公司档案
-                  </p>
-                  <p className="font-editorial text-lg font-bold text-[#121212] mt-0.5">
+              <div
+                data-testid="thread-linked-company-card"
+                className="p-4 bg-[#fcfbf8] border border-[#dcd8cf] border-l-4 border-l-[#0f6e6a] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#0f6e6a]">
+                      本帖关联对标公司实时档案
+                    </p>
+                    <span className="font-data text-[11px] font-bold text-[#e3120b]">
+                      评分 {linkedCompany.avgScore ?? 75}
+                    </span>
+                    <span className="font-data text-[11px] text-[#555]">
+                      {linkedCompany.fundingRound} · {linkedCompany.claimCount} 论断 · {linkedCompany.signalCount} 信号
+                    </span>
+                  </div>
+                  <p className="font-editorial text-lg font-bold text-[#121212]">
                     {linkedCompany.name}{' '}
                     <span className="text-xs font-sans font-normal text-[#6f6f6f]">
                       · {linkedCompany.subSector}
                     </span>
                   </p>
-                  <p className="text-xs text-[#3f3f3f] mt-0.5 line-clamp-1">
+                  <p className="text-xs text-[#3f3f3f] line-clamp-1">
                     {linkedCompany.oneLiner}
                   </p>
                 </div>
@@ -893,7 +904,7 @@ export const ReaderNewsView: React.FC<ReaderNewsViewProps> = ({
                     </span>
                   </div>
 
-                  {/* Title & Track */}
+                  {/* Title & Track + Linked Company Live Fact Strip */}
                   <div className="min-w-0">
                     <button
                       type="button"
@@ -912,6 +923,27 @@ export const ReaderNewsView: React.FC<ReaderNewsViewProps> = ({
                         赛道：{t.track} · {t.content}
                       </p>
                     </button>
+                    {(() => {
+                      const linked = t.relatedCompanySlug
+                        ? companies.find((c) => c.slug === t.relatedCompanySlug)
+                        : null;
+                      if (!linked) return null;
+                      return (
+                        <button
+                          type="button"
+                          data-testid={`bbs-linked-company-${linked.slug}`}
+                          onClick={() => onOpenCompany(linked.slug)}
+                          className="mt-1.5 inline-flex items-center gap-2 px-2 py-0.5 bg-[#f7f5f0] border border-[#dcd8cf] hover:border-[#0f6e6a] text-[11px] font-data text-[#222] transition-colors cursor-pointer"
+                        >
+                          <span className="font-bold text-[#0f6e6a]">关联标的：{linked.name}</span>
+                          <span className="text-[#666]">{linked.fundingRound}</span>
+                          <span className="font-bold text-[#e3120b]">
+                            {linked.avgScore ?? 75}分
+                          </span>
+                          <span className="text-[#666]">{linked.claimCount} 论断 →</span>
+                        </button>
+                      );
+                    })()}
                   </div>
 
                   {/* Author */}

@@ -22,7 +22,7 @@ import {
   type TrendsTimeframe,
 } from '../lib/trendsAnalytics';
 import { formatMacroDomainLabel, formatSubSectorLabel, useLocale } from '../lib/i18n';
-import { MACRO_DOMAINS, MACRO_DOMAIN_BY_NAME } from '../lib/vcTaxonomy';
+import { MACRO_DOMAINS, MACRO_DOMAIN_BY_NAME, SUB_SECTORS } from '../lib/vcTaxonomy';
 import type { KnowledgeCompanyNode } from '../types/starace';
 
 interface ReaderTrendsViewProps {
@@ -31,6 +31,7 @@ interface ReaderTrendsViewProps {
   embedded?: boolean;
   followedSubSectors?: Set<string>;
   onSelectIndustry: (domainName: string) => void;
+  onSelectSubSector?: (subSector: string, macroDomain?: string) => void;
   onToggleFollowSubSector?: (subSector: string) => void;
   onOpenIndustryReport?: (subSector: string) => void;
 }
@@ -140,6 +141,7 @@ export const ReaderTrendsView: React.FC<ReaderTrendsViewProps> = ({
   embedded = false,
   followedSubSectors = new Set<string>(),
   onSelectIndustry,
+  onSelectSubSector,
   onToggleFollowSubSector,
   onOpenIndustryReport,
 }) => {
@@ -320,7 +322,10 @@ export const ReaderTrendsView: React.FC<ReaderTrendsViewProps> = ({
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="max-w-3xl">
               <p className="text-[12px] font-semibold tracking-wider text-[#e3120b] mb-1">
-                {t('行业融资与估值监测 · 44 个原子细分赛道', 'Sector Financing & Valuation · 44 Atomic Sub-Sectors')}
+                {t(
+                  `行业融资与估值监测 · ${SUB_SECTORS.length} 个原子细分赛道`,
+                  `Sector Financing & Valuation · ${SUB_SECTORS.length} Atomic Sub-Sectors`,
+                )}
               </p>
               {embedded ? (
                 <h2 className="font-editorial text-[28px] sm:text-[34px] font-bold leading-tight text-[#121212] text-balance">
@@ -1051,7 +1056,18 @@ export const ReaderTrendsView: React.FC<ReaderTrendsViewProps> = ({
                               {row.stepUpMultiple !== null ? `${row.stepUpMultiple.toFixed(1)}×` : '—'}
                             </td>
                             <td className="py-3 px-3 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center justify-end gap-2">
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                {onSelectSubSector && (
+                                  <button
+                                    type="button"
+                                    data-testid={`trends-drilldown-btn-${row.subSector}`}
+                                    onClick={() => onSelectSubSector(row.subSector, row.macroDomain)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 text-[11.5px] font-semibold border border-[#121212] text-[#121212] bg-white hover:bg-[#121212] hover:text-white transition-colors cursor-pointer"
+                                  >
+                                    <span>{t('看标的', 'Deals')}</span>
+                                    <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                                  </button>
+                                )}
                                 {onOpenIndustryReport && (
                                   <button
                                     type="button"
@@ -1060,7 +1076,7 @@ export const ReaderTrendsView: React.FC<ReaderTrendsViewProps> = ({
                                     className="inline-flex items-center gap-1 px-2 py-1 text-[11.5px] font-semibold border border-[#0f6e6a] text-[#0f6e6a] bg-white hover:bg-[#0f6e6a] hover:text-white transition-colors cursor-pointer"
                                   >
                                     <FileText className="w-3 h-3" aria-hidden="true" />
-                                    <span>{t('行业研报', 'Report')}</span>
+                                    <span>{t('研报', 'Report')}</span>
                                   </button>
                                 )}
                                 {onToggleFollowSubSector && (

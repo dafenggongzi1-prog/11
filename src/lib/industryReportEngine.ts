@@ -1,6 +1,7 @@
 import type { KnowledgeCompanyNode } from '../types/starace';
 import { MACRO_DOMAIN_BY_ID, SUB_SECTOR_BY_NAME } from './vcTaxonomy';
 import { formatCleanRound, formatFoundedYearMonth } from './companyDisplay';
+import { humanizeEditorialCopy } from './editorialVoice';
 
 export interface SubSectorIndustryReport {
   subSector: string;
@@ -110,6 +111,45 @@ const SUB_SECTOR_THESIS_LIBRARY: Record<
       '海外 Physical Intelligence、Skild AI 在通用策略架构与亿级资金投入领先；中国自变量、千寻智能、星海图等快速跟进“硬件+数据+VLA 模型”一体化闭环，在工业分拣与商业场景推进敏捷。',
     outlook:
       '具备跨本体泛化指标突破、可控数据采集飞轮及与主流整机厂深度商业授权合作的具身大脑平台，有望成为物理世界的新一代操作系统。',
+  },
+  '空间计算、AR 光学与 AI 可穿戴': {
+    thesis:
+      '轻量化 AI 眼镜与空间计算终端的核心胜负手不在发布会 Demo，而在“重量 <45g、光学入眼亮度 >1500 nit、续航撑满全天”的不可能三角；Micro-OLED/Micro-LED 光机与衍射光波导良率决定谁能真正戴出门。',
+    bottlenecks: [
+      '碳化硅/高折射率衍射光波导彩虹纹抑制与规模化量产良率',
+      '超低功耗端侧视觉/语音协处理器散热与全天候佩戴舒适度',
+      '高频刚需场景从“拍照+翻译”向第一视角持续多模态 Agent 的跃迁',
+    ],
+    chinaVsGlobal:
+      '北美以 Meta Orion/Ray-Ban 与 Apple Vision 生态定义软件交互标准；中国依托珠三角/长三角光学精密制造与 Micro-OLED 产业链（如 Xreal、Rokid、雷鸟、影目等），在消费级出货量与 BOM 控本上占据绝对主动。',
+    outlook:
+      '未来 24 个月看两条真金白银主线：上游 Micro-LED/光波导核心器件国产替代，以及出货量跨过百万台、具备真实留存的 AI 轻量化眼镜品牌。',
+  },
+  '脑机接口（BCI）与神经科技': {
+    thesis:
+      '脑机接口本质是受临床试验与三类医疗器械审批支配的严肃神经工程，跟消费电子节奏完全是两码事：高通量柔性微电极的长期生物相容性、在体信噪比与 FDA/NMPA 临床终点才是真正的估值锚。',
+    bottlenecks: [
+      '植入式柔性电极 3–5 年在体免疫胶质瘢痕反应与信号衰减控制',
+      '高通道数（>1024 通道）低功耗植入式 ASIC 芯片的温升与无线供电安全',
+      '临床多中心注册试验周期长、商业医保/商保支付闭环尚未跑通',
+    ],
+    chinaVsGlobal:
+      '北美 Neuralink、Synchron、Precision Neuroscience 领跑血管介入与高通量侵入式临床；中国脑虎科技、阶梯医疗、博睿康等在柔性电极与国内三甲神经外科临床入组速度上紧咬全球第一梯队。',
+    outlook:
+      '优先看已拿到临床伦理/注册里程碑、在瘫痪运动解码或难治性癫痫调控上跑出明确临床获益的侵入式/半侵入式团队，警惕纯概念炒作的非侵入“意念头环”。',
+  },
+  '智能出行与自动驾驶': {
+    thesis:
+      '自动驾驶已全面跨过“规则代码堆砌”时代，进入端到端大模型（E2E）+ 世界模型仿真的数据与算力军备赛；商业成败不看宣传片里的“零接管”，而看单车硬件成本与每公里安全接管率（MPI）的真实账本。',
+    bottlenecks: [
+      '极端长尾 Corner Case 的闭环仿真验证与世界模型保真度',
+      '车规级大算力域控/激光雷达 BOM 下探与 L4 Robotaxi 单车 UE 转正',
+      '各国交通法规准入、事故责任界定及城市级车队运营调度效率',
+    ],
+    chinaVsGlobal:
+      '北美 Waymo、Wayve、Waabi 在端到端基础模型与商用 Robotaxi 里程碑上领先；中国供应链把激光雷达与智驾域控打到千元级，在城市 NOA 大规模装车与矿区/港口封闭场景 L4 盈利上进度更快。',
+    outlook:
+      '资本高度向“有量产车数据回流飞轮”或“在矿山/港口/干线物流等封闭高付费场景跑通单车盈利”的头部团队集中，纯 Demo 路测型玩家已失去融资窗口。',
   },
   '灵巧手与末端执行器': {
     thesis:
@@ -263,11 +303,11 @@ export function buildSubSectorIndustryReport(
     macroDomain,
     macroDomainEn,
     generatedAt: new Date().toISOString().slice(0, 10),
-    thesisSummaryZh,
-    marketStructureZh,
-    techBottlenecksZh,
-    chinaVsGlobalZh,
-    investmentOutlookZh,
+    thesisSummaryZh: humanizeEditorialCopy(thesisSummaryZh),
+    marketStructureZh: humanizeEditorialCopy(marketStructureZh),
+    techBottlenecksZh: techBottlenecksZh.map((b) => humanizeEditorialCopy(b)),
+    chinaVsGlobalZh: humanizeEditorialCopy(chinaVsGlobalZh),
+    investmentOutlookZh: humanizeEditorialCopy(investmentOutlookZh),
     metrics: {
       companyCount: matched.length,
       corpusSharePct: Number(((matched.length / totalCorpus) * 100).toFixed(1)),

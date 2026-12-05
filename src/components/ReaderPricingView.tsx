@@ -28,7 +28,7 @@ interface ReaderPricingViewProps {
 
 const COMPARE_ROWS = [
   { item: '首页公开快照摘要与「今日宝藏」预览', guest: '开放浏览', member: '全量开放' },
-  { item: '「发现」与「公司」全库检索、BM-DNA 与核验论断', guest: '仅会员可见', member: '全部 90 家无限制浏览' },
+  { item: '「发现」与「公司」全库检索、横向对比与核验论断', guest: '仅会员可见', member: '全库 4,200+ 家无限制浏览' },
   { item: '10 段深度拆解全文（含第 3-10 段深度章节）', guest: '仅会员可见', member: '50 积分/篇永久解锁（订阅赠大额积分）' },
   { item: '定制 AI RAG 深度研报（按需生成并归档）', guest: '仅会员可见', member: '100 积分/次（认证机构合伙人免费）' },
   { item: '「我的」关注追踪、电子书批注、讨论区与供需 BBS', guest: '仅会员可见', member: '全功能开放 · 获赞与精选再赚积分' },
@@ -96,7 +96,7 @@ export const ReaderPricingView: React.FC<ReaderPricingViewProps> = ({
           会员权益与充值中心
         </h1>
         <p className="font-editorial text-[17px] text-[#3f3f3f] mt-2 max-w-[680px]">
-          非会员仅可浏览首页公开摘要；充值开通正式会员后，立即解锁全站 90 家公司深度拆解、我的工作台、资讯与供需 BBS 社区及会员私信。
+          非会员仅可浏览首页公开摘要；充值开通正式会员后，立即解锁全站 4,200+ 家全球硬科技公司深度拆解、横向对标台、我的工作台、资讯与供需 BBS 社区及会员私信。
         </p>
       </div>
 
@@ -237,7 +237,7 @@ export const ReaderPricingView: React.FC<ReaderPricingViewProps> = ({
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="w-4 h-4 text-[#0c6b3a] shrink-0 mt-0.5" />
-                    <span>无限浏览全部 90 家公司概览、BM-DNA 六维矩阵与 1,467 条核验论断</span>
+                    <span>无限浏览全库 4,200+ 家公司概览、BM-DNA 六维矩阵、横向对比与近万条核验论断</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <Check className="w-4 h-4 text-[#0c6b3a] shrink-0 mt-0.5" />

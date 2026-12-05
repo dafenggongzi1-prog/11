@@ -37,12 +37,23 @@ import {
   toAdminManagedCommentFromAnnotation,
   toAdminManagedCommentFromDiscussion,
 } from '../src/lib/commentGovernance';
+import {
+  ALL_ADMIN_PERMISSIONS,
+  inferRolePresetFromPermissions,
+  resolveEffectiveAdminPermissions,
+  sanitizeAdminPermissions,
+  validateNewAdminAccountInput,
+  type AdminPermissionKey,
+  type AdminRolePreset,
+} from '../src/lib/adminPermissions';
 import type {
+  AdminAccountSummary,
   AdminCommentFilter,
   AdminCommentKind,
   AdminCommentsPayload,
   AdminGovernancePayload,
   AdminManagedComment,
+  AdminPermissionAuditLog,
   AnnotationReply,
   BatchCommentGovernanceAction,
   BbsCategory,
@@ -140,6 +151,12 @@ export interface StoredUser {
   mails: UserMail[];
   alertRules: UserAlertRule[];
   orders: BillingOrder[];
+  adminRolePreset?: AdminRolePreset;
+  adminPermissions?: AdminPermissionKey[];
+  adminDisabled?: boolean;
+  adminNote?: string;
+  adminCreatedBy?: string;
+  adminUpdatedAt?: string;
 }
 
 interface PersistedAppState {
@@ -150,6 +167,7 @@ interface PersistedAppState {
   annotations: CompanyAnnotation[];
   discussions: CompanyDiscussionTopic[];
   commentAuditLogs: CommentGovernanceAuditLog[];
+  adminPermissionAuditLogs: AdminPermissionAuditLog[];
   companyBps: CompanyBpRecord[];
   siteAgentRuns: SiteAgentRunRecord[];
   orchestratorConfig?: SiteOrchestratorConfig;
@@ -283,6 +301,23 @@ function hydrateStoredUser(raw: Partial<StoredUser>): StoredUser {
     mails: Array.isArray(raw.mails) ? raw.mails : defaultMails(),
     alertRules: Array.isArray(raw.alertRules) ? raw.alertRules : defaultAlertRules(),
     orders: Array.isArray(raw.orders) ? raw.orders : [],
+    adminRolePreset:
+      role === 'ADMIN'
+        ? raw.adminRolePreset || 'SUPER_ADMIN'
+        : undefined,
+    adminPermissions:
+      role === 'ADMIN'
+        ? resolveEffectiveAdminPermissions({
+            role: 'ADMIN',
+            adminRolePreset: raw.adminRolePreset || 'SUPER_ADMIN',
+            adminPermissions: raw.adminPermissions,
+            adminDisabled: false,
+          })
+        : undefined,
+    adminDisabled: role === 'ADMIN' ? Boolean(raw.adminDisabled) : false,
+    adminNote: typeof raw.adminNote === 'string' ? raw.adminNote : undefined,
+    adminCreatedBy: typeof raw.adminCreatedBy === 'string' ? raw.adminCreatedBy : undefined,
+    adminUpdatedAt: typeof raw.adminUpdatedAt === 'string' ? raw.adminUpdatedAt : undefined,
   };
 }
 
@@ -674,6 +709,9 @@ function loadAppState(statePath = APP_STATE_PATH): PersistedAppState {
         annotations,
         discussions,
         commentAuditLogs: Array.isArray(parsed.commentAuditLogs) ? parsed.commentAuditLogs : [],
+        adminPermissionAuditLogs: Array.isArray(parsed.adminPermissionAuditLogs)
+          ? parsed.adminPermissionAuditLogs
+          : [],
         companyBps:
           Array.isArray(parsed.companyBps) && parsed.companyBps.length > 0
             ? parsed.companyBps
@@ -702,6 +740,7 @@ function loadAppState(statePath = APP_STATE_PATH): PersistedAppState {
     annotations: seedAnnotations(),
     discussions: seedDiscussions(),
     commentAuditLogs: [],
+    adminPermissionAuditLogs: [],
     companyBps: seedCompanyBps(),
     siteAgentRuns: [],
     customProviders: [],
@@ -769,6 +808,14 @@ export class AuthAndCommunityStore {
       followedSubSectors: u.followedSubSectors || [],
       unreadMailCount,
       unreadDmCount,
+      ...(u.role === 'ADMIN'
+        ? {
+            adminRolePreset: u.adminRolePreset || 'SUPER_ADMIN',
+            adminPermissions: resolveEffectiveAdminPermissions(u),
+            adminDisabled: Boolean(u.adminDisabled),
+            adminNote: u.adminNote,
+          }
+        : {}),
     };
   }
 
@@ -1007,9 +1054,21 @@ export class AuthAndCommunityStore {
             mails: defaultMails(),
             alertRules: defaultAlertRules(),
             orders: [],
+            adminRolePreset: 'SUPER_ADMIN',
+            adminPermissions: [...ALL_ADMIN_PERMISSIONS],
+            adminDisabled: false,
+            adminNote: '系统主管理员（环境变量口令通道）',
           });
           this.state.users.push(admin);
           this.state.dmThreads.push(...seedDmThreads(admin.id));
+          this.persist();
+        } else if (
+          admin.email === 'admin@starter-race.local' &&
+          (!admin.adminPermissions || !admin.adminPermissions.includes('moderation') || !admin.adminPermissions.includes('permissions'))
+        ) {
+          admin.adminRolePreset = 'SUPER_ADMIN';
+          admin.adminPermissions = [...ALL_ADMIN_PERMISSIONS];
+          admin.adminDisabled = false;
           this.persist();
         }
         return admin;
@@ -1025,7 +1084,281 @@ export class AuthAndCommunityStore {
     if (!user || !verifyPassword(password, user.passwordHash)) {
       throw new Error('账号或密码不正确');
     }
+    if (user.role === 'ADMIN' && user.adminDisabled) {
+      throw new Error('该后台管理账号已被停用，请联系超级管理员重新启用');
+    }
+    // Guarantee primary admin account always retains full SUPER_ADMIN rights including comment moderation & permissions
+    if (
+      user.role === 'ADMIN' &&
+      (user.id === 'adm-inkstone' || user.email === 'admin@starter-race.local') &&
+      (!user.adminPermissions ||
+        !user.adminPermissions.includes('moderation') ||
+        !user.adminPermissions.includes('permissions'))
+    ) {
+      user.adminRolePreset = 'SUPER_ADMIN';
+      user.adminPermissions = [...ALL_ADMIN_PERMISSIONS];
+      this.persist();
+    }
     return user;
+  }
+
+  // ---- Fine-Grained Admin RBAC & Account Management ----
+  private isPrimaryAdminAccount(u: StoredUser): boolean {
+    return u.role === 'ADMIN' && (u.id === 'adm-inkstone' || u.email === 'admin@starter-race.local');
+  }
+
+  private toAdminAccountSummary(u: StoredUser): AdminAccountSummary {
+    const effective = u.adminDisabled ? sanitizeAdminPermissions(u.adminPermissions, u.adminRolePreset || 'SUPER_ADMIN') : resolveEffectiveAdminPermissions(u);
+    return {
+      id: u.id,
+      displayName: u.displayName,
+      email: u.email,
+      phone: u.phone,
+      adminRolePreset: u.adminRolePreset || inferRolePresetFromPermissions(effective),
+      adminPermissions: effective,
+      adminDisabled: Boolean(u.adminDisabled),
+      adminNote: u.adminNote,
+      isPrimaryAdmin: this.isPrimaryAdminAccount(u),
+      createdAt: u.createdAt,
+      createdBy: u.adminCreatedBy,
+      updatedAt: u.adminUpdatedAt,
+    };
+  }
+
+  private appendAdminPermLog(entry: Omit<AdminPermissionAuditLog, 'id' | 'createdAt'>): AdminPermissionAuditLog {
+    const log: AdminPermissionAuditLog = {
+      id: `aperm-${crypto.randomBytes(4).toString('hex')}`,
+      ...entry,
+      createdAt: nowStamp(),
+    };
+    this.state.adminPermissionAuditLogs.unshift(log);
+    if (this.state.adminPermissionAuditLogs.length > 300) {
+      this.state.adminPermissionAuditLogs = this.state.adminPermissionAuditLogs.slice(0, 300);
+    }
+    return log;
+  }
+
+  public listAdminAccounts(): AdminAccountSummary[] {
+    return this.state.users
+      .filter((u) => u.role === 'ADMIN')
+      .map((u) => this.toAdminAccountSummary(u))
+      .sort((a, b) => Number(b.isPrimaryAdmin) - Number(a.isPrimaryAdmin) || a.createdAt.localeCompare(b.createdAt));
+  }
+
+  public listAdminPermissionAuditLogs(limit = 60): AdminPermissionAuditLog[] {
+    return (this.state.adminPermissionAuditLogs || []).slice(0, limit);
+  }
+
+  public createAdminAccount(
+    actor: StoredUser,
+    input: {
+      displayName: string;
+      email: string;
+      phone?: string;
+      password: string;
+      rolePreset?: AdminRolePreset;
+      permissions?: AdminPermissionKey[];
+      note?: string;
+    },
+  ): { account: AdminAccountSummary; auditLog: AdminPermissionAuditLog } {
+    const resolvedPerms =
+      input.rolePreset && input.rolePreset !== 'CUSTOM' && (!input.permissions || input.permissions.length === 0)
+        ? sanitizeAdminPermissions(undefined, input.rolePreset)
+        : sanitizeAdminPermissions(input.permissions, input.rolePreset || 'COMMUNITY_MOD');
+
+    const validation = validateNewAdminAccountInput({
+      displayName: input.displayName,
+      email: input.email,
+      phone: input.phone,
+      password: input.password,
+      permissions: resolvedPerms,
+    });
+    if (!validation.valid) {
+      throw new Error(validation.error || '管理员账号参数不合法');
+    }
+
+    const email = input.email.trim().toLowerCase();
+    const phone = (input.phone || '').trim();
+    if (this.state.users.some((u) => u.email.toLowerCase() === email)) {
+      throw new Error(`邮箱 ${email} 已被占用，请更换登录邮箱`);
+    }
+    if (phone && this.state.users.some((u) => u.phone === phone)) {
+      throw new Error(`手机号 ${phone} 已被占用，请更换或留空`);
+    }
+
+    const finalPreset = inferRolePresetFromPermissions(resolvedPerms);
+    const now = new Date();
+    const expires = new Date(now.getTime() + 365 * 24 * 60 * 60 * 1000);
+    const id = `adm-${crypto.randomBytes(6).toString('hex')}`;
+    const newAdmin = hydrateStoredUser({
+      id,
+      phone: phone || `139${String(Math.floor(10000000 + Math.random() * 89999999))}`,
+      email,
+      displayName: input.displayName.trim(),
+      role: 'ADMIN',
+      membershipTier: 'MEMBER',
+      membershipPlan: 'admin_delegated',
+      membershipExpiresAt: expires.toISOString().slice(0, 10),
+      personaType: 'ANALYST',
+      verificationStatus: 'VERIFIED',
+      pointsBalance: 9999,
+      passwordHash: hashPassword(input.password),
+      createdAt: now.toISOString(),
+      followedSlugs: ['cursor', 'anthropic'],
+      mails: defaultMails(),
+      alertRules: defaultAlertRules(),
+      orders: [],
+      adminRolePreset: finalPreset,
+      adminPermissions: resolvedPerms,
+      adminDisabled: false,
+      adminNote: (input.note || '').trim() || undefined,
+      adminCreatedBy: actor.displayName,
+      adminUpdatedAt: nowStamp(),
+    });
+
+    this.state.users.push(newAdmin);
+    this.state.dmThreads.push(...seedDmThreads(newAdmin.id));
+    const auditLog = this.appendAdminPermLog({
+      actorId: actor.id,
+      actorName: actor.displayName,
+      action: 'CREATE_ADMIN',
+      targetAdminId: newAdmin.id,
+      targetAdminName: newAdmin.displayName,
+      targetEmail: newAdmin.email,
+      detail: `开通管理账号（角色模板：${finalPreset}，共 ${resolvedPerms.length} 项权限：${resolvedPerms.join(', ')}）`,
+    });
+    this.persist();
+    return { account: this.toAdminAccountSummary(newAdmin), auditLog };
+  }
+
+  public updateAdminAccountPermissions(
+    actor: StoredUser,
+    targetId: string,
+    patch: {
+      displayName?: string;
+      rolePreset?: AdminRolePreset;
+      permissions?: AdminPermissionKey[];
+      disabled?: boolean;
+      note?: string;
+      resetPassword?: string;
+    },
+  ): { account: AdminAccountSummary; auditLog: AdminPermissionAuditLog } {
+    const target = this.state.users.find((u) => u.id === targetId && u.role === 'ADMIN');
+    if (!target) {
+      throw new Error('未找到指定的后台管理账号');
+    }
+
+    const nextDisabled =
+      typeof patch.disabled === 'boolean' ? patch.disabled : Boolean(target.adminDisabled);
+    const nextPerms =
+      patch.permissions !== undefined
+        ? sanitizeAdminPermissions(patch.permissions, patch.rolePreset || target.adminRolePreset || 'CUSTOM')
+        : patch.rolePreset && patch.rolePreset !== 'CUSTOM'
+          ? sanitizeAdminPermissions(undefined, patch.rolePreset)
+          : sanitizeAdminPermissions(target.adminPermissions, target.adminRolePreset || 'SUPER_ADMIN');
+
+    if (nextPerms.length === 0) {
+      throw new Error('管理账号至少需保留 1 项模块权限；如需彻底收回访问权请使用停用功能');
+    }
+
+    // Safety invariant: always keep at least one active admin with `permissions` right
+    const otherActivePermAdmins = this.state.users.filter(
+      (u) =>
+        u.role === 'ADMIN' &&
+        u.id !== target.id &&
+        !u.adminDisabled &&
+        resolveEffectiveAdminPermissions(u).includes('permissions'),
+    );
+    if ((nextDisabled || !nextPerms.includes('permissions')) && otherActivePermAdmins.length === 0) {
+      throw new Error('安全保护：系统必须至少保留一名活跃且拥有「权限管理」模块的超级管理员，禁止自我锁死');
+    }
+
+    if (this.isPrimaryAdminAccount(target) && nextDisabled) {
+      throw new Error('安全保护：主超级管理员账号不可停用');
+    }
+
+    if (patch.displayName && patch.displayName.trim().length >= 2) {
+      target.displayName = patch.displayName.trim().slice(0, 32);
+    }
+    if (patch.resetPassword !== undefined && patch.resetPassword.length > 0) {
+      if (patch.resetPassword.length < 8 || patch.resetPassword.length > 64) {
+        throw new Error('重置后的管理员密码长度需在 8-64 位之间');
+      }
+      target.passwordHash = hashPassword(patch.resetPassword);
+    }
+
+    const prevDisabled = Boolean(target.adminDisabled);
+    target.adminPermissions = nextPerms;
+    target.adminRolePreset = inferRolePresetFromPermissions(nextPerms);
+    target.adminDisabled = nextDisabled;
+    if (patch.note !== undefined) {
+      target.adminNote = patch.note.trim() || undefined;
+    }
+    target.adminUpdatedAt = nowStamp();
+
+    const action: AdminPermissionAuditLog['action'] =
+      nextDisabled !== prevDisabled
+        ? nextDisabled
+          ? 'DISABLE_ADMIN'
+          : 'ENABLE_ADMIN'
+        : 'UPDATE_PERMISSIONS';
+
+    const auditLog = this.appendAdminPermLog({
+      actorId: actor.id,
+      actorName: actor.displayName,
+      action,
+      targetAdminId: target.id,
+      targetAdminName: target.displayName,
+      targetEmail: target.email,
+      detail:
+        action === 'DISABLE_ADMIN'
+          ? '停用该后台管理账号'
+          : action === 'ENABLE_ADMIN'
+            ? '重新启用该后台管理账号'
+            : `更新角色模板为 ${target.adminRolePreset}，当前权限（${nextPerms.length} 项）：${nextPerms.join(', ')}${patch.resetPassword ? '（已同步重置登录密码）' : ''}`,
+    });
+    this.persist();
+    return { account: this.toAdminAccountSummary(target), auditLog };
+  }
+
+  public deleteAdminAccount(
+    actor: StoredUser,
+    targetId: string,
+  ): { deletedId: string; auditLog: AdminPermissionAuditLog } {
+    const idx = this.state.users.findIndex((u) => u.id === targetId && u.role === 'ADMIN');
+    if (idx === -1) {
+      throw new Error('未找到指定的后台管理账号');
+    }
+    const target = this.state.users[idx];
+    if (this.isPrimaryAdminAccount(target)) {
+      throw new Error('安全保护：系统主超级管理员账号不可删除');
+    }
+    if (target.id === actor.id) {
+      throw new Error('安全保护：不允许删除当前正在登录的管理员自身账号');
+    }
+    const otherActivePermAdmins = this.state.users.filter(
+      (u) =>
+        u.role === 'ADMIN' &&
+        u.id !== target.id &&
+        !u.adminDisabled &&
+        resolveEffectiveAdminPermissions(u).includes('permissions'),
+    );
+    if (otherActivePermAdmins.length === 0) {
+      throw new Error('安全保护：至少需保留一名具备「权限管理」能力的活跃管理员');
+    }
+
+    this.state.users.splice(idx, 1);
+    const auditLog = this.appendAdminPermLog({
+      actorId: actor.id,
+      actorName: actor.displayName,
+      action: 'DELETE_ADMIN',
+      targetAdminId: target.id,
+      targetAdminName: target.displayName,
+      targetEmail: target.email,
+      detail: `删除后台管理账号 ${target.email}`,
+    });
+    this.persist();
+    return { deletedId: target.id, auditLog };
   }
 
   public rechargeMembership(
@@ -1641,6 +1974,45 @@ export class AuthAndCommunityStore {
       remainingRewardedToday: rewardEval.remainingRewardedToday,
       entry,
     };
+  }
+
+  public reviewMemberSuggestion(
+    _adminUser: StoredUser,
+    suggestionId: string,
+    status: 'RECEIVED' | 'PLANNED' | 'SHIPPED',
+    editorialReply?: string,
+  ): { suggestion: MemberSuggestion } {
+    const list = this.state.memberSuggestions || [];
+    const suggestion = list.find((s) => s.id === suggestionId);
+    if (!suggestion) throw new Error('未找到该会员建议');
+
+    suggestion.status = status;
+    const cleanReply = (editorialReply || '').trim().slice(0, 400);
+    if (cleanReply) {
+      suggestion.editorialReply = cleanReply;
+    }
+
+    const targetUser = this.getUserById(suggestion.userId);
+    if (targetUser) {
+      const statusLabel =
+        status === 'SHIPPED'
+          ? '已上线落地'
+          : status === 'PLANNED'
+            ? '已纳入产品排期'
+            : '已由编辑部审阅';
+      targetUser.mails.unshift({
+        id: `mail-sug-${Date.now()}`,
+        title: `您的建议「${suggestion.title}」${statusLabel}`,
+        body: cleanReply
+          ? `编辑部已更新您提交的产品建议状态为「${statusLabel}」。回复：${cleanReply}`
+          : `编辑部已将您提交的产品建议「${suggestion.title}」标记为「${statusLabel}」，感谢持续共创！`,
+        time: '刚刚',
+        read: false,
+      });
+    }
+
+    this.persist();
+    return { suggestion };
   }
 
   // ---- Wallet & Admin Governance Payloads ----
@@ -3347,6 +3719,7 @@ export class AuthAndCommunityStore {
       annotations: seedAnnotations(),
       discussions: seedDiscussions(),
       commentAuditLogs: [],
+      adminPermissionAuditLogs: [],
       companyBps: seedCompanyBps(),
       siteAgentRuns: [],
       pointsLedger: seededLedger,

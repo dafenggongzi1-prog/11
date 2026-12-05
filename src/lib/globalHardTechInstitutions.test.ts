@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   GLOBAL_EXIT_EXCLUSION_LEDGER,
   GLOBAL_HARDTECH_TOP300,
+  GLOBAL_REGISTRY_VERIFICATION_MATRIX,
   buildGlobalInstitutionCoverageGraph,
   evaluateExitExclusion,
   gradeDealConfidence,
@@ -127,8 +128,12 @@ test('parseMultiCurrencyAmountToUsd normalizes all 6 currencies and fuzzy Chines
   assert.equal(usd.amountUsd, 13_500_000);
 });
 
-test('GLOBAL_HARDTECH_BENCHMARK_CATALOG has zero excluded exits, spans all 6 regions, and generates valid coverage graph', () => {
-  assert.ok(GLOBAL_HARDTECH_BENCHMARK_CATALOG.length >= 80);
+test('GLOBAL_HARDTECH_BENCHMARK_CATALOG aligns all 212 PDF projects (190 main + 22 supp), 8-country registry protocol, and >=200/300 institutions', () => {
+  assert.equal(GLOBAL_HARDTECH_BENCHMARK_CATALOG.length, 212);
+  const suppCount = GLOBAL_HARDTECH_BENCHMARK_CATALOG.filter((item) => item.isSupplementary).length;
+  assert.equal(suppCount, 22);
+  assert.equal(GLOBAL_HARDTECH_BENCHMARK_CATALOG.length - suppCount, 190);
+  assert.equal(GLOBAL_REGISTRY_VERIFICATION_MATRIX.length, 8);
 
   const converted = GLOBAL_HARDTECH_BENCHMARK_CATALOG.map(convertGlobalCatalogEntryToSeedEntry);
   for (let i = 0; i < GLOBAL_HARDTECH_BENCHMARK_CATALOG.length; i++) {
@@ -159,13 +164,16 @@ test('GLOBAL_HARDTECH_BENCHMARK_CATALOG has zero excluded exits, spans all 6 reg
   );
 
   assert.equal(graph.totalInstitutions, 300);
-  assert.ok(graph.coveredInstitutions >= 110, `Expected >=110 covered institutions, got ${graph.coveredInstitutions}`);
+  assert.ok(
+    graph.coveredInstitutions >= 200,
+    `Expected >=200 covered institutions from 212-project catalog, got ${graph.coveredInstitutions}`,
+  );
   assert.equal(graph.byRegion.length, 6);
   for (const r of graph.byRegion) {
-    assert.ok(r.projectCount >= 10, `Region ${r.region} should have >=10 projects, got ${r.projectCount}`);
-    assert.ok(r.coveredInstitutions >= 15, `Region ${r.region} should cover >=15 institutions, got ${r.coveredInstitutions}`);
+    assert.ok(r.projectCount >= 12, `Region ${r.region} should have >=12 projects, got ${r.projectCount}`);
+    assert.ok(r.coveredInstitutions >= 25, `Region ${r.region} should cover >=25 institutions, got ${r.coveredInstitutions}`);
   }
-  assert.ok(graph.byConfidence.A >= 60);
+  assert.ok(graph.byConfidence.A >= 100);
   assert.equal(graph.exclusionLedgerCount, 33);
   assert.equal(mapCountryToGlobalRegion('FI'), 'EU');
   assert.equal(mapCountryToGlobalRegion('KR'), 'KR');

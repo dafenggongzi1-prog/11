@@ -15,11 +15,12 @@ import { apiFetch } from '../lib/apiClient';
 import {
   LEDGER_CATEGORY_LABELS,
   PERSONA_LABELS,
+  SUGGESTION_CATEGORY_LABELS,
   VERIFICATION_STATUS_LABELS,
 } from '../lib/pointsRules';
 import type { AdminGovernancePayload } from '../types/starace';
 
-type GovSubTab = 'verifications' | 'dd_requests' | 'tips' | 'members';
+type GovSubTab = 'verifications' | 'dd_requests' | 'tips' | 'suggestions' | 'members';
 
 export const AdminGovernanceView: React.FC = () => {
   const [subTab, setSubTab] = useState<GovSubTab>('verifications');
@@ -27,6 +28,7 @@ export const AdminGovernanceView: React.FC = () => {
     users: [],
     verificationRequests: [],
     companyTips: [],
+    memberSuggestions: [],
     ddReportRequests: [],
     recentLedger: [],
   });
@@ -66,6 +68,8 @@ export const AdminGovernanceView: React.FC = () => {
 
   const pendingVerifications = data.verificationRequests.filter((r) => r.status === 'PENDING');
   const pendingTips = data.companyTips.filter((t) => t.status === 'PENDING');
+  const memberSuggestions = data.memberSuggestions || [];
+  const pendingSuggestions = memberSuggestions.filter((s) => s.status === 'RECEIVED');
   const ddRequests = data.ddReportRequests || [];
   const pendingDdRequests = ddRequests.filter((r) => r.status === 'PENDING');
   const totalPointsPool = data.users
@@ -142,10 +146,44 @@ export const AdminGovernanceView: React.FC = () => {
         setErrorMsg(resJson.error || '线索处理失败');
         return;
       }
+      const autoDetail = resJson.autoIngested?.detailZh ? ` ${resJson.autoIngested.detailZh}` : '';
       setNotice(
         decision === 'ADOPTED'
-          ? `已采纳该线索${resJson.pointsAwarded ? `，并向贡献者发放 +${resJson.pointsAwarded} 研究积分` : ''}。`
+          ? `已采纳该线索${resJson.pointsAwarded ? `，并向贡献者发放 +${resJson.pointsAwarded} 研究积分` : ''}。${autoDetail}`
           : '已将该线索归档。',
+      );
+      await loadGovernance();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleReviewSuggestion = async (
+    suggestionId: string,
+    status: 'PLANNED' | 'SHIPPED' | 'RECEIVED',
+  ) => {
+    setBusyId(suggestionId);
+    setErrorMsg(null);
+    setNotice(null);
+    try {
+      const resp = await apiFetch(`/api/admin/suggestions/${encodeURIComponent(suggestionId)}/review`, {
+        method: 'POST',
+        body: JSON.stringify({
+          status,
+          editorialReply: reviewNotes[suggestionId] || undefined,
+        }),
+      });
+      const resJson = await resp.json();
+      if (!resp.ok) {
+        setErrorMsg(resJson.error || '建议状态更新失败');
+        return;
+      }
+      setNotice(
+        status === 'SHIPPED'
+          ? '已标记该会员建议为「已上线落地」，并自动向提议会员发送站内回执。'
+          : status === 'PLANNED'
+            ? '已将该会员建议纳入「产品排期」，并自动通知提议会员。'
+            : '已更新该会员建议状态。',
       );
       await loadGovernance();
     } finally {
@@ -299,6 +337,11 @@ export const AdminGovernanceView: React.FC = () => {
             id: 'tips' as const,
             label: `线索与纠错采纳 (${pendingTips.length} 待办 / ${data.companyTips.length} 总计)`,
             icon: <Lightbulb className="w-3.5 h-3.5" />,
+          },
+          {
+            id: 'suggestions' as const,
+            label: `会员建议箱 (${pendingSuggestions.length} 待办 / ${memberSuggestions.length} 总计)`,
+            icon: <Coins className="w-3.5 h-3.5" />,
           },
           {
             id: 'members' as const,
@@ -694,6 +737,99 @@ export const AdminGovernanceView: React.FC = () => {
                         </div>
                       </div>
                     )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* Panel 2.5: Member Product Suggestions Inbox */}
+          {subTab === 'suggestions' && (
+            <div className="space-y-4">
+              <div className="p-4 bg-[#f7f5f0] border border-[#dcd8cf] text-xs text-[#444444] flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  会员在前台「会员中心 → 建议栏」提交建议后即时获得 +10 研究积分（每日上限 3 条）。在此处标记「纳入排期」或「已上线」将自动向提议会员发送站内回执。
+                </span>
+                <span className="font-data font-bold text-[#121212]">
+                  待跟进 {pendingSuggestions.length} / 累计 {memberSuggestions.length}
+                </span>
+              </div>
+
+              {memberSuggestions.length === 0 ? (
+                <div className="p-10 text-center bg-[#f7f5f0] border border-[#dcd8cf] text-sm text-[#6f6f6f]">
+                  暂无会员建议投稿记录。
+                </div>
+              ) : (
+                memberSuggestions.map((sug) => (
+                  <div
+                    key={sug.id}
+                    className="p-5 bg-white border border-[#121212] flex flex-col lg:flex-row lg:items-start justify-between gap-5"
+                  >
+                    <div className="space-y-2 flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-bold text-base text-[#121212]">{sug.title}</span>
+                        <span className="px-2 py-0.5 text-[10.5px] font-semibold bg-[#f1efe9] text-[#3f3f3f]">
+                          {SUGGESTION_CATEGORY_LABELS[sug.category] || sug.category}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 text-[10.5px] font-bold ${
+                            sug.status === 'SHIPPED'
+                              ? 'bg-[#ebf5f4] text-[#0f6e6a]'
+                              : sug.status === 'PLANNED'
+                                ? 'bg-[#eef3fa] text-[#1e375c]'
+                                : 'bg-[#fdf6dd] text-[#8a6d1d] border border-[#d4a017]'
+                          }`}
+                        >
+                          {sug.status === 'SHIPPED'
+                            ? '已上线落地'
+                            : sug.status === 'PLANNED'
+                              ? '已纳入排期'
+                              : '已收悉待排期'}
+                        </span>
+                        <span className="text-[#6f6f6f]">提议人：{sug.userDisplayName}</span>
+                        <span className="font-data text-[#0f6e6a] font-semibold">
+                          +{sug.rewardPoints} 积分
+                        </span>
+                        <span className="font-data text-[#888888]">{sug.createdAt}</span>
+                      </div>
+
+                      <p className="text-sm text-[#222222] leading-relaxed">{sug.content}</p>
+                      {sug.editorialReply && (
+                        <p className="text-xs text-[#0f6e6a] bg-[#ebf5f4] px-3 py-1.5 border border-[#0f6e6a]/30">
+                          编辑部回执：{sug.editorialReply}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="w-full lg:w-72 space-y-2.5 shrink-0">
+                      <input
+                        type="text"
+                        value={reviewNotes[sug.id] || ''}
+                        onChange={(e) =>
+                          setReviewNotes((prev) => ({ ...prev, [sug.id]: e.target.value }))
+                        }
+                        placeholder="给提议会员的排期或上线说明（选填）"
+                        className="w-full px-3 py-2 text-xs border border-[#121212] bg-white"
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busyId === sug.id || sug.status === 'PLANNED'}
+                          onClick={() => void handleReviewSuggestion(sug.id, 'PLANNED')}
+                          className="flex-1 px-3 py-2 text-xs font-bold bg-[#131327] text-white hover:bg-[#2a2a4a] disabled:opacity-45 cursor-pointer"
+                        >
+                          纳入排期
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === sug.id || sug.status === 'SHIPPED'}
+                          onClick={() => void handleReviewSuggestion(sug.id, 'SHIPPED')}
+                          className="flex-1 px-3 py-2 text-xs font-bold bg-[#0c6b3a] text-white hover:bg-[#09532d] disabled:opacity-45 cursor-pointer"
+                        >
+                          标记已上线
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 ))
               )}

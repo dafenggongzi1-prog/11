@@ -10,10 +10,12 @@ import {
   Globe,
   LogOut,
   MessageSquare,
+  Search,
   Settings2,
   ShieldCheck,
   User,
 } from 'lucide-react';
+import { hasAdminPermission } from '../lib/adminPermissions';
 import { useLocale } from '../lib/i18n';
 import type { PublicUser } from '../types/starace';
 
@@ -39,7 +41,8 @@ export type AdminTab =
   | 'collect'
   | 'moderation'
   | 'members'
-  | 'db';
+  | 'db'
+  | 'permissions';
 
 interface TopBarProps {
   surface: AppSurface;
@@ -60,6 +63,7 @@ interface TopBarProps {
   onLogout: () => void;
   onSelectAdminTab: (tab: AdminTab) => void;
   onSwitchSurface: (surface: AppSurface) => void;
+  onOpenGlobalSearch?: () => void;
 }
 
 const MEMBER_READER_NAV: Array<{
@@ -84,6 +88,7 @@ const ADMIN_NAV: Array<{ id: AdminTab; labelZh: string; labelEn: string }> = [
   { id: 'moderation', labelZh: '互动管理', labelEn: 'Comments' },
   { id: 'members', labelZh: '会员与积分', labelEn: 'Members' },
   { id: 'db', labelZh: '数据库与治理', labelEn: 'Database' },
+  { id: 'permissions', labelZh: '权限管理', labelEn: 'Permissions' },
 ];
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -105,6 +110,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onLogout,
   onSelectAdminTab,
   onSwitchSurface,
+  onOpenGlobalSearch,
 }) => {
   const { locale, toggleLocale, t } = useLocale();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -129,12 +135,14 @@ export const TopBar: React.FC<TopBarProps> = ({
   }, []);
 
   if (surface === 'admin' && isAdmin) {
+    const allowedAdminNav = ADMIN_NAV.filter((item) => hasAdminPermission(currentUser, item.id));
+    const fallbackAdminTab: AdminTab = allowedAdminNav[0]?.id ?? 'overview';
     return (
       <header className="sticky top-0 z-30 bg-[#131327] text-white border-t-[3px] border-[#e3120b] border-b border-white/10">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-4 sm:gap-6">
           <button
             type="button"
-            onClick={() => onSelectAdminTab('overview')}
+            onClick={() => onSelectAdminTab(fallbackAdminTab)}
             className="flex items-baseline gap-2.5 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2"
           >
             <span className="font-editorial text-lg sm:text-xl font-bold tracking-tight text-white">
@@ -147,17 +155,18 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           <nav
             aria-label="后台管理导航"
-            className="hidden md:flex items-center gap-3 lg:gap-5 overflow-x-auto no-scrollbar"
+            className="hidden md:flex items-center gap-3 lg:gap-4 overflow-x-auto no-scrollbar"
           >
-            {ADMIN_NAV.map((item) => {
+            {allowedAdminNav.map((item) => {
               const active = adminTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  data-testid={`admin-nav-${item.id}`}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => onSelectAdminTab(item.id)}
-                  className={`relative py-4 text-xs lg:text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 ${
+                  className={`relative py-4 text-xs lg:text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 ${
                     active ? 'text-white font-semibold' : 'text-white/70 hover:text-white'
                   }`}
                 >
@@ -199,7 +208,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           aria-label="移动端后台导航"
           className="md:hidden border-t border-white/10 px-4 flex items-center gap-4 overflow-x-auto no-scrollbar"
         >
-          {ADMIN_NAV.map((item) => {
+          {allowedAdminNav.map((item) => {
             const active = adminTab === item.id;
             return (
               <button
@@ -280,6 +289,19 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Zone 3: Language Toggle + Guest Auth Buttons OR Member Center Dropdown */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          {onOpenGlobalSearch && (
+            <button
+              type="button"
+              onClick={onOpenGlobalSearch}
+              data-testid="global-search-trigger"
+              aria-label={t('打开全局快捷搜索 (⌘K)', 'Open global quick search (⌘K)')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-data font-bold text-white border border-white/45 hover:bg-white/15 rounded-[3px] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('快搜', 'Search')}</span>
+              <kbd className="hidden lg:inline text-[10px] opacity-85 border border-white/35 px-1">⌘K</kbd>
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleLocale}

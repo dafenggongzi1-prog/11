@@ -14252,5 +14252,6 @@
       "rationale": "知识树与技术RAG Agent 自动复核（置信度 98%）"
     }
   },
+  "subSectorParentOverrides": {},
   "ragAutoReconstructed": false
 }

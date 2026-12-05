@@ -159,7 +159,7 @@ export const AuthViews: React.FC<AuthViewProps> = ({
               {mode === 'login' ? '登录 Starter Race' : '注册读者账号'}
             </h1>
             <p className="font-editorial text-[15.5px] text-[#3f3f3f] leading-relaxed">
-              非会员可浏览首页公开摘要与今日宝藏；开通正式会员后，立即解锁全部 90 家高成长科技公司深度拆解、我的工作台、资讯与供需 BBS 社区。
+              非会员可浏览首页公开摘要与今日宝藏；开通正式会员后，立即解锁全球 4,200+ 家硬科技公司深度拆解、横向对标台、券商与科学文献库、资讯与供需 BBS 社区。
             </p>
           </div>
 
@@ -170,7 +170,7 @@ export const AuthViews: React.FC<AuthViewProps> = ({
             <ul className="space-y-2">
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#0c6b3a] shrink-0 mt-0.5" />
-                <span>90 家融资公司 10 段完整拆解与 1,467 条原文核验论断</span>
+                <span>全球中美欧日韩以 4,200+ 家融资公司拆解与近万条原文核验论断</span>
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#0c6b3a] shrink-0 mt-0.5" />
@@ -376,10 +376,20 @@ export const AuthViews: React.FC<AuthViewProps> = ({
           )}
 
           {mode === 'register' && (
-            <form onSubmit={handleRegisterSubmit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <form onSubmit={handleRegisterSubmit} className="space-y-5">
+              {/* 必填项区：手机号 -> 设置密码 -> 确认密码 */}
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between border-b border-[#efede7] pb-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#e3120b]">
+                    必填信息 · 账号与密码
+                  </span>
+                  <span className="text-[11px] text-[#6f6f6f]">带 * 为必填项</span>
+                </div>
+
                 <label className="block space-y-1.5 text-xs font-bold text-[#121212]">
-                  <span>手机号（11 位，必填）</span>
+                  <span>
+                    手机号（11 位）<span className="text-[#e3120b] ml-0.5">*</span>
+                  </span>
                   <input
                     type="tel"
                     required
@@ -390,68 +400,82 @@ export const AuthViews: React.FC<AuthViewProps> = ({
                   />
                 </label>
 
-                <label className="block space-y-1.5 text-xs font-bold text-[#121212]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <label className="block space-y-1.5 text-xs font-bold text-[#121212]">
+                    <span>
+                      设置密码（至少 6 位）<span className="text-[#e3120b] ml-0.5">*</span>
+                    </span>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
+                      placeholder="至少 6 位字符"
+                      className="w-full px-3.5 py-2.5 text-sm font-normal border border-[#121212] bg-white focus:outline-2 focus:outline-[#e3120b]"
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5 text-xs font-bold text-[#121212]">
+                    <span>
+                      确认密码<span className="text-[#e3120b] ml-0.5">*</span>
+                    </span>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={regConfirm}
+                      onChange={(e) => setRegConfirm(e.target.value)}
+                      placeholder="再次输入密码"
+                      className="w-full px-3.5 py-2.5 text-sm font-normal border border-[#121212] bg-white focus:outline-2 focus:outline-[#e3120b]"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* 选填项区：称呼/昵称 -> 联系邮箱 & 邀请码 */}
+              <div className="space-y-3.5 pt-2 border-t border-dashed border-[#dcd8cf]">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#6f6f6f]">
+                    选填信息 · 个人资料与邀请
+                  </span>
+                  <span className="text-[11px] text-[#6f6f6f]">均可留空，后续随时补充</span>
+                </div>
+
+                <label className="block space-y-1.5 text-xs font-bold text-[#3f3f3f]">
                   <span>称呼 / 昵称（选填）</span>
                   <input
                     type="text"
                     value={regDisplayName}
                     onChange={(e) => setRegDisplayName(e.target.value)}
                     placeholder="例如：张研究 / 产业投资人"
-                    className="w-full px-3.5 py-2.5 text-sm font-normal border border-[#121212] bg-white focus:outline-2 focus:outline-[#e3120b]"
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <label className="block space-y-1.5 text-xs font-bold text-[#121212]">
-                  <span>联系邮箱（选填）</span>
-                  <input
-                    type="email"
-                    value={regEmail}
-                    onChange={(e) => setRegEmail(e.target.value)}
-                    placeholder="name@company.com"
-                    className="w-full px-3.5 py-2.5 text-sm font-normal border border-[#121212] bg-white focus:outline-2 focus:outline-[#e3120b]"
+                    className="w-full px-3.5 py-2.5 text-sm font-normal border border-[#b8b4aa] bg-white focus:border-[#121212] focus:outline-2 focus:outline-[#e3120b]"
                   />
                 </label>
 
-                <label className="block space-y-1.5 text-xs font-bold text-[#121212]">
-                  <span>好友邀请码（选填，立得 +40 积分）</span>
-                  <input
-                    type="text"
-                    value={regInviteCode}
-                    onChange={(e) => setRegInviteCode(e.target.value.toUpperCase())}
-                    placeholder="例如：SRMEMB02"
-                    className="w-full px-3.5 py-2.5 text-sm font-data uppercase border border-[#121212] bg-white focus:outline-2 focus:outline-[#e3120b]"
-                  />
-                </label>
-              </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <label className="block space-y-1.5 text-xs font-bold text-[#3f3f3f]">
+                    <span>联系邮箱（选填）</span>
+                    <input
+                      type="email"
+                      value={regEmail}
+                      onChange={(e) => setRegEmail(e.target.value)}
+                      placeholder="name@company.com"
+                      className="w-full px-3.5 py-2.5 text-sm font-normal border border-[#b8b4aa] bg-white focus:border-[#121212] focus:outline-2 focus:outline-[#e3120b]"
+                    />
+                  </label>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <label className="block space-y-1.5 text-xs font-bold text-[#121212]">
-                  <span>设置密码（至少 6 位）</span>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    placeholder="至少 6 位字符"
-                    className="w-full px-3.5 py-2.5 text-sm font-normal border border-[#121212] bg-white focus:outline-2 focus:outline-[#e3120b]"
-                  />
-                </label>
-
-                <label className="block space-y-1.5 text-xs font-bold text-[#121212]">
-                  <span>确认密码</span>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={regConfirm}
-                    onChange={(e) => setRegConfirm(e.target.value)}
-                    placeholder="再次输入密码"
-                    className="w-full px-3.5 py-2.5 text-sm font-normal border border-[#121212] bg-white focus:outline-2 focus:outline-[#e3120b]"
-                  />
-                </label>
+                  <label className="block space-y-1.5 text-xs font-bold text-[#3f3f3f]">
+                    <span>好友邀请码（选填，立得 +40 积分）</span>
+                    <input
+                      type="text"
+                      value={regInviteCode}
+                      onChange={(e) => setRegInviteCode(e.target.value.toUpperCase())}
+                      placeholder="例如：SRMEMB02"
+                      className="w-full px-3.5 py-2.5 text-sm font-data uppercase border border-[#b8b4aa] bg-white focus:border-[#121212] focus:outline-2 focus:outline-[#e3120b]"
+                    />
+                  </label>
+                </div>
               </div>
 
               <p className="text-xs text-[#6f6f6f] leading-relaxed">
